@@ -1,0 +1,1377 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>숲속의 연금술사 (The Forest Alchemist) — v3 GitHub Pages Edition</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #070a08; font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; color: #f1e6d2; }
+  #canvas-container { position: fixed; inset: 0; z-index: 1; }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  /* HUD */
+  #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
+  #top-bar {
+    position: absolute; top: 14px; left: 16px; right: 16px;
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+  }
+  .hud-card {
+    background: linear-gradient(180deg, rgba(22, 18, 14, 0.88), rgba(12, 10, 8, 0.84));
+    border: 1px solid rgba(205, 168, 104, 0.38);
+    border-radius: 10px; padding: 10px 14px;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+  }
+  .stats-row { display: flex; gap: 16px; align-items: center; font-size: 14px; font-weight: 600; flex-wrap: wrap; }
+  .stat-gold { color: #f7c95c; }
+  .stat-rep { color: #8be0a4; }
+  .stat-loc { color: #e2d2b5; font-size: 13px; }
+  .stat-pbr { color: #7cc4ff; font-size: 12px; }
+
+  .controls-hint { font-size: 12px; color: #cbbba0; line-height: 1.55; text-align: right; }
+  .key { display: inline-block; padding: 1px 6px; border-radius: 4px; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.22); color: #fff; font-weight: 700; font-size: 11px; margin: 0 2px; }
+
+  #crosshair {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: 8px; height: 8px; border-radius: 50%;
+    border: 2px solid rgba(255, 245, 220, 0.88);
+    box-shadow: 0 0 8px rgba(0,0,0,0.9);
+    transition: transform 0.12s, border-color 0.12s;
+  }
+  #crosshair.active { transform: translate(-50%, -50%) scale(1.7); border-color: #ffd670; background: rgba(255,214,112,0.3); }
+  #interact-prompt {
+    position: absolute; left: 50%; top: calc(50% + 26px); transform: translateX(-50%);
+    background: rgba(18, 15, 11, 0.92); border: 1px solid rgba(235, 194, 118, 0.62);
+    padding: 8px 16px; border-radius: 8px; font-size: 14px; font-weight: 600;
+    color: #fff3d6; white-space: nowrap; opacity: 0; transition: opacity 0.15s;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.55);
+  }
+  #interact-prompt.show { opacity: 1; }
+
+  #toast-area {
+    position: absolute; top: 76px; left: 50%; transform: translateX(-50%);
+    display: flex; flex-direction: column; gap: 6px; align-items: center;
+  }
+  .toast {
+    background: rgba(20, 17, 13, 0.94); border: 1px solid rgba(226, 185, 108, 0.65);
+    color: #ffefd0; padding: 8px 18px; border-radius: 20px; font-size: 13px; font-weight: 600;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.5); animation: fadeSlide 0.25s ease;
+  }
+  @keyframes fadeSlide { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+
+  #quest-box { position: absolute; top: 82px; left: 16px; width: 276px; font-size: 12.5px; line-height: 1.5; }
+  #quest-box h4 { color: #f0c975; font-size: 13px; margin-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.12); padding-bottom: 4px; }
+  .quest-item { margin-bottom: 6px; color: #e2d6c1; }
+  .quest-item strong { color: #9be7b0; }
+
+  #minimap-wrap {
+    position: absolute; bottom: 16px; right: 16px;
+    padding: 8px; border-radius: 12px;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+  }
+  #minimap { width: 148px; height: 148px; border-radius: 8px; border: 1px solid rgba(212,174,106,0.4); background: #141d12; }
+  .minimap-legend { font-size: 10px; color: #cbbba0; }
+
+  #cauldron-hud { position: absolute; bottom: 102px; left: 50%; transform: translateX(-50%); display: none; font-size: 13px; color: #ffe7b5; }
+  #cauldron-hud.show { display: block; }
+
+  #hotbar {
+    position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 6px; padding: 8px; border-radius: 12px;
+    background: rgba(16, 13, 10, 0.88); border: 1px solid rgba(205, 168, 104, 0.38);
+    backdrop-filter: blur(8px);
+  }
+  .slot {
+    width: 64px; height: 68px; border-radius: 8px; position: relative;
+    background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255,255,255,0.14);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 4px; transition: all 0.12s;
+  }
+  .slot.selected { border-color: #f6c963; background: rgba(246, 201, 99, 0.2); box-shadow: 0 0 14px rgba(246,201,99,0.3); transform: translateY(-3px); }
+  .slot-num { position: absolute; top: 3px; left: 5px; font-size: 10px; color: #bba88b; }
+  .slot-cnt { position: absolute; bottom: 3px; right: 5px; font-size: 11px; font-weight: 700; color: #fff; text-shadow: 0 1px 3px #000; }
+  .slot-icon { font-size: 23px; line-height: 1; margin-bottom: 3px; }
+  .slot-name { font-size: 10px; color: #e5d8c0; text-align: center; line-height: 1.1; max-width: 58px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Overlays / Modals */
+  .overlay {
+    position: fixed; inset: 0; z-index: 30;
+    background: radial-gradient(circle at center, rgba(16, 22, 16, 0.8), rgba(8, 10, 8, 0.94));
+    backdrop-filter: blur(10px);
+    display: flex; align-items: center; justify-content: center; padding: 20px;
+  }
+  .overlay.hidden { display: none; }
+  .modal {
+    width: min(980px, 96vw); max-height: 90vh; overflow-y: auto;
+    background: linear-gradient(180deg, #1b1712, #12100d);
+    border: 1px solid rgba(212, 174, 106, 0.48); border-radius: 16px;
+    padding: 26px 28px; box-shadow: 0 24px 64px rgba(0,0,0,0.75);
+  }
+  .modal h1 { font-size: 28px; color: #f6d58b; margin-bottom: 6px; letter-spacing: -0.02em; }
+  .modal h2 { font-size: 20px; color: #f3cf80; margin-bottom: 10px; }
+  .subtitle { color: #c7b89d; font-size: 14px; line-height: 1.55; margin-bottom: 18px; }
+
+  .btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+  button {
+    cursor: pointer; border: none; border-radius: 9px; padding: 11px 18px;
+    font-size: 14px; font-weight: 700; transition: all 0.15s; font-family: inherit;
+  }
+  .btn-primary { background: linear-gradient(180deg, #e5b858, #be8a2f); color: #1a1207; box-shadow: 0 4px 16px rgba(212,163,65,0.35); }
+  .btn-primary:hover { filter: brightness(1.08); transform: translateY(-1px); }
+  .btn-secondary { background: rgba(255,255,255,0.1); color: #f4e8d1; border: 1px solid rgba(255,255,255,0.2); }
+  .btn-secondary:hover { background: rgba(255,255,255,0.17); }
+  .btn-success { background: linear-gradient(180deg, #4fa86c, #347a4c); color: #fff; }
+  .btn-success:hover { filter: brightness(1.08); }
+
+  .drop-zone {
+    border: 2px dashed rgba(235, 192, 112, 0.5); border-radius: 12px;
+    padding: 16px; text-align: center; background: rgba(235, 192, 112, 0.06);
+    margin-bottom: 16px; transition: all 0.15s;
+  }
+  .drop-zone.dragover { border-color: #7ee39b; background: rgba(126, 227, 155, 0.14); }
+  .tex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+  .tex-card {
+    background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px;
+    cursor: pointer; transition: border-color 0.15s, background 0.15s;
+  }
+  .tex-card:hover { border-color: #f3c867; background: rgba(243,200,103,0.08); }
+  .tex-card.loaded { border-color: rgba(112, 224, 144, 0.65); }
+  .tex-preview {
+    width: 100%; aspect-ratio: 1 / 1; border-radius: 7px; overflow: hidden;
+    background: #0d0c0a; position: relative; border: 1px solid rgba(255,255,255,0.08);
+  }
+  .tex-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tex-badge {
+    position: absolute; top: 6px; right: 6px; font-size: 10px; font-weight: 700;
+    padding: 2px 7px; border-radius: 10px; background: rgba(0,0,0,0.75); color: #d8c8aa;
+  }
+  .tex-card.loaded .tex-badge { background: rgba(34, 130, 68, 0.9); color: #fff; }
+  .tex-title { font-size: 13px; font-weight: 700; color: #f3e4c6; }
+  .tex-sub { font-size: 11px; color: #a79982; }
+
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+  .item-card {
+    background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 10px; padding: 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  }
+  .item-info h4 { font-size: 14px; color: #f6e6c8; margin-bottom: 3px; }
+  .item-info p { font-size: 12px; color: #b8aa93; line-height: 1.4; }
+  .pill { display: inline-block; padding: 2px 7px; border-radius: 99px; font-size: 11px; background: rgba(240, 200, 110, 0.16); color: #f4d284; margin-right: 4px; }
+  .close-btn { float: right; padding: 6px 12px; font-size: 13px; }
+</style>
+</head>
+<body>
+<div id="canvas-container"></div>
+
+<div id="hud">
+  <div id="top-bar">
+    <div class="hud-card">
+      <div class="stats-row">
+        <span class="stat-gold">🪙 <span id="ui-gold">45</span> G</span>
+        <span class="stat-rep">⭐ 평판 <span id="ui-rep">0</span></span>
+        <span class="stat-loc">📍 <span id="ui-loc">숲속 오두막</span></span>
+        
+      </div>
+    </div>
+    <div class="hud-card controls-hint">
+      <div><span class="key">WASD</span> 이동 · <span class="key">Shift</span> 달리기 · <span class="key">E</span> 상호작용 · <span class="key">1~9</span> 아이템</div>
+      <div><span class="key">G</span> 연금술 도감 · <span class="key">N</span> 시간대 전환 · <span class="key">ESC</span> 커서 해제</div>
+    </div>
+  </div>
+
+  <div id="quest-box" class="hud-card">
+    <h4>📜 오크헤이븐 마을 의뢰</h4>
+    <div id="ui-quests"></div>
+  </div>
+
+  <div id="minimap-wrap" class="hud-card">
+    <canvas id="minimap" width="148" height="148"></canvas>
+    <div class="minimap-legend">🏠오두막 · 🌉돌다리 · 🕰️시계탑 · 🌿채집</div>
+  </div>
+
+  <div id="toast-area"></div>
+  <div id="crosshair"></div>
+  <div id="interact-prompt"></div>
+  <div id="cauldron-hud" class="hud-card"></div>
+  <div id="hotbar"></div>
+</div>
+
+<!-- Start / Title Screen -->
+<div id="start-overlay" class="overlay">
+  <div class="modal" style="max-width:620px;text-align:center;">
+    <h1>🌿 숲속의 연금술사 (v3.1)</h1>
+    <p class="subtitle">
+      중세 마을 옆 원시림 오두막에서 약초·버섯을 재배하고, 돌절구와 가마솥으로 물약을 조제해 오크헤이븐 마을에 처방·판매하는 1인칭 3D 시뮬레이션입니다.
+    </p>
+    <div id="loading-status" style="font-size:13px;color:#8be0a4;margin-bottom:14px;">실사 PBR 텍스처 불러오는 중...</div>
+    <div class="btn-row" style="justify-content:center;">
+      <button class="btn-primary" id="btn-start-game" style="font-size:16px;padding:13px 32px;">🌲 숲속 오두막으로 입장하기</button>
+    </div>
+  </div>
+</div>
+
+<!-- Grimoire Modal [G] -->
+<div id="grimoire-overlay" class="overlay hidden">
+  <div class="modal">
+    <button class="btn-secondary close-btn" id="btn-close-grimoire">닫기 (G)</button>
+    <h2>📖 연금술 도감 & 처방 가이드</h2>
+    <p class="subtitle">
+      서쪽 울타리 텃밭(허브)과 동쪽 나무 그늘막 통나무(버섯)에서 재료를 기르거나 원시림에서 채집하세요.
+      오두막 실내 <strong>돌절구</strong>에서 먼저 분말로 빻아 <strong>가마솥</strong>에 배합하면 <strong>고순도(+50% 가치)</strong> 물약이 완성됩니다.
+    </p>
+    <div id="grimoire-content" class="grid-2"></div>
+  </div>
+</div>
+
+<!-- Village Shop / Villager Modal -->
+<div id="shop-overlay" class="overlay hidden">
+  <div class="modal">
+    <button class="btn-secondary close-btn" id="btn-close-shop">닫기 (ESC)</button>
+    <h2 id="shop-title">🏘️ 오크헤이븐 마을 장터</h2>
+    <p id="shop-desc" class="subtitle"></p>
+    <div id="shop-content" class="grid-2"></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(() => {
+  'use strict';
+
+  /* =========================================================
+     1. GAME DATA
+     ========================================================= */
+  const ITEMS = {
+    seed_lavender:  { name: '라벤더 씨앗',   icon: '🌱', type: 'seed', plantType: 'herb', growTime: 22, yields: 'herb_lavender',  price: 8,  color: 0x9b72cf },
+    seed_chamomile: { name: '카모마일 씨앗', icon: '🌼', type: 'seed', plantType: 'herb', growTime: 18, yields: 'herb_chamomile', price: 6,  color: 0xf4e285 },
+    seed_sage:      { name: '붉은 샐비어 씨', icon: '🌿', type: 'seed', plantType: 'herb', growTime: 26, yields: 'herb_sage',      price: 12, color: 0xc94a4a },
+    spore_moon:     { name: '달빛버섯 포자', icon: '🍄', type: 'seed', plantType: 'mushroom', growTime: 28, yields: 'mush_moon',  price: 14, color: 0x62d4ff },
+    spore_reishi:   { name: '황금영지 포자', icon: '✨', type: 'seed', plantType: 'mushroom', growTime: 34, yields: 'mush_reishi',price: 18, color: 0xe8a838 },
+
+    herb_lavender:  { name: '라벤더',     icon: '💜', type: 'raw', grindTo: 'pwd_lavender',  price: 12, color: 0x9b72cf },
+    herb_chamomile: { name: '카모마일',   icon: '🌼', type: 'raw', grindTo: 'pwd_chamomile', price: 10, color: 0xf4e285 },
+    herb_sage:      { name: '붉은 샐비어',icon: '🍁', type: 'raw', grindTo: 'pwd_sage',      price: 18, color: 0xc94a4a },
+    mush_moon:      { name: '달빛 버섯',  icon: '🍄', type: 'raw', grindTo: 'pwd_moon',      price: 22, color: 0x62d4ff },
+    mush_reishi:    { name: '황금 영지',  icon: '🌟', type: 'raw', grindTo: 'pwd_reishi',    price: 28, color: 0xe8a838 },
+
+    pwd_lavender:   { name: '라벤더 분말',   icon: '🟣', type: 'powder', baseRaw: 'herb_lavender',  price: 18, color: 0xb188e8 },
+    pwd_chamomile:  { name: '카모마일 분말', icon: '🟡', type: 'powder', baseRaw: 'herb_chamomile', price: 15, color: 0xffe992 },
+    pwd_sage:       { name: '샐비어 분말',   icon: '🔴', type: 'powder', baseRaw: 'herb_sage',      price: 26, color: 0xe35b5b },
+    pwd_moon:       { name: '달빛버섯 가루', icon: '🔵', type: 'powder', baseRaw: 'mush_moon',      price: 32, color: 0x7ce2ff },
+    pwd_reishi:     { name: '황금영지 가루', icon: '🟠', type: 'powder', baseRaw: 'mush_reishi',    price: 42, color: 0xffbc49 },
+
+    pot_calm:       { name: '평온의 수면약',   icon: '🧪', type: 'potion', price: 42, color: 0x9b72ff, desc: '불면증과 신경 불안을 가라앉히는 보랏빛 영약' },
+    pot_heal:       { name: '치유의 붉은 물약', icon: '❤️‍🩹', type: 'potion', price: 54, color: 0xe03d3d, desc: '상처와 화상을 빠르게 아물게 하는 기본 치료약' },
+    pot_cough:      { name: '따뜻한 기침 시럽', icon: '🍯', type: 'potion', price: 48, color: 0xf4c44e, desc: '찬바람에 걸린 심한 기침과 오한을 멎게 함' },
+    pot_antidote:   { name: '달빛 해독제',     icon: '💧', type: 'potion', price: 68, color: 0x45d6ff, desc: '숲속 독초나 뱀독을 중화하는 맑은 푸른 물약' },
+    pot_vitality:   { name: '황금 활력 영약',  icon: '⚗️', type: 'potion', price: 92, color: 0xffaa2b, desc: '귀족과 기사가 찾는 최고급 피로 회복·면역 영약' },
+    pot_mystery:    { name: '수상한 혼합약',   icon: '🫧', type: 'potion', price: 22, color: 0x7a9965, desc: '정식 레시피는 아니지만 장터에서 소액 판매 가능' },
+
+    pot_calm_hq:     { name: '고순도 평온의 수면약',   icon: '✨', type: 'potion', basePotion: 'pot_calm',     price: 68,  color: 0xb794ff, desc: '분말 추출로 효능을 극대화한 최상급 수면약' },
+    pot_heal_hq:     { name: '고순도 치유의 물약',     icon: '✨', type: 'potion', basePotion: 'pot_heal',     price: 85,  color: 0xff5252, desc: '깊은 상처도 단번에 아물게 하는 고순도 영약' },
+    pot_cough_hq:    { name: '고순도 기침 시럽',       icon: '✨', type: 'potion', basePotion: 'pot_cough',    price: 76,  color: 0xffd766, desc: '만성 폐병과 독감에도 듣는 진한 약초 시럽' },
+    pot_antidote_hq: { name: '고순도 달빛 해독제',     icon: '✨', type: 'potion', basePotion: 'pot_antidote', price: 108, color: 0x74e8ff, desc: '맹독까지 완벽하게 정화하는 결정체 해독제' },
+    pot_vitality_hq: { name: '고순도 황금 활력 영약',  icon: '👑', type: 'potion', basePotion: 'pot_vitality', price: 148, color: 0xffca4f, desc: '영주의 성에서도 탐내는 전설급 황금 영약' },
+  };
+
+  const RECIPES = [
+    { a: 'herb_lavender',  b: 'herb_chamomile', out: 'pot_calm',     hq: 'pot_calm_hq',     symptom: '불면증과 악몽으로 사흘째 잠을 못 이룸' },
+    { a: 'herb_sage',      b: 'herb_chamomile', out: 'pot_heal',     hq: 'pot_heal_hq',     symptom: '나무를 베다 팔에 깊은 상처가 남' },
+    { a: 'herb_chamomile', b: 'herb_chamomile', out: 'pot_cough',    hq: 'pot_cough_hq',    symptom: '밤마다 마른기침과 열이 멈추지 않음' },
+    { a: 'mush_moon',      b: 'herb_lavender',  out: 'pot_antidote', hq: 'pot_antidote_hq', symptom: '숲에서 독버섯을 잘못 만져 손이 붓고 어지러움' },
+    { a: 'mush_reishi',    b: 'herb_sage',      out: 'pot_vitality', hq: 'pot_vitality_hq', symptom: '겨울 역병을 막을 강력한 원기 회복 영약이 필요함' },
+  ];
+
+  const TEXTURE_SLOTS = [
+    { key: 'forestFloor', title: '1. 숲속 이끼 바닥',        sub: 'Forest Moss Floor (지형 전체)',       repeat: [42, 42], normalStrength: 1.5, roughBase: 0.92 },
+    { key: 'cabinWood',   title: '2. 오두막 원목 판자',      sub: 'Cabin Dark Oak Planks (오두막·목재)', repeat: [2.2, 1.4], normalStrength: 1.6, roughBase: 0.84 },
+    { key: 'cobbleRoad',  title: '3. 중세 조약돌 길',        sub: 'Medieval Cobblestone (길·다리·광장)', repeat: [2, 18], normalStrength: 1.8, roughBase: 0.82 },
+    { key: 'treeBark',    title: '4. 고목 나무껍질',         sub: 'Ancient Oak Bark (숲속 나무 기둥)',   repeat: [1.5, 3], normalStrength: 1.9, roughBase: 0.94 },
+    { key: 'gardenSoil',  title: '5. 텃밭 배양토',           sub: 'Tilled Garden Soil (약초 재배 밭)',   repeat: [1.6, 1.6], normalStrength: 1.6, roughBase: 0.95 },
+    { key: 'villageWall', title: '6. 중세 마을 석조·목조 벽', sub: 'Half-Timbered Wall (마을 건축물)',    repeat: [2, 1.1], normalStrength: 1.4, roughBase: 0.88 },
+    { key: 'roofShingle', title: '7. 이끼 낀 지붕 너와',      sub: 'Mossy Cedar Shingles (지붕 전체)',    repeat: [3, 2], normalStrength: 1.7, roughBase: 0.88 },
+    { key: 'workbench',   title: '8. 연금술 작업대 원목',     sub: 'Alchemist Workbench (작업대·가판대)', repeat: [2, 1], normalStrength: 1.3, roughBase: 0.72 },
+  ];
+
+  /* =========================================================
+     2. NOISE, RIVER, WINDING PATH & HEIGHTFIELD
+     ========================================================= */
+  let rngSeed = 1337;
+  function rand() { rngSeed = (rngSeed * 16807) % 2147483647; return (rngSeed - 1) / 2147483646; }
+  function hash2(ix, iz) { const n = Math.sin(ix * 127.1 + iz * 311.7) * 43758.5453123; return n - Math.floor(n); }
+  function valueNoise(x, z) {
+    const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz;
+    const ux = fx * fx * (3 - 2 * fx), uz = fz * fz * (3 - 2 * fz);
+    const a = hash2(ix, iz), b = hash2(ix + 1, iz), c = hash2(ix, iz + 1), d = hash2(ix + 1, iz + 1);
+    return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
+  }
+  function fbm(x, z) {
+    return valueNoise(x * 0.045, z * 0.045) * 0.55 + valueNoise(x * 0.095, z * 0.095) * 0.30 + valueNoise(x * 0.21, z * 0.21) * 0.15;
+  }
+  function smoothstep(e0, e1, x) { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); }
+
+  function getPathCenterX(z) {
+    if (z <= 3 || z >= 45) return 0;
+    const t = (z - 3) / 42;
+    return Math.sin((z - 3) * 0.145) * 4.2 * Math.sin(t * Math.PI);
+  }
+  function getRiverCenterZ(x) { return 24.0 + Math.sin(x * 0.075) * 3.2 + Math.cos(x * 0.032) * 1.4; }
+  const BRIDGE_Z_CENTER = getRiverCenterZ(getPathCenterX(24));
+  const BRIDGE_X_CENTER = getPathCenterX(BRIDGE_Z_CENTER);
+  const BRIDGE_HALF_LEN = 5.4, BRIDGE_HALF_W = 2.15;
+
+  function getBridgeHeight(x, z) {
+    const dx = Math.abs(x - BRIDGE_X_CENTER), dz = Math.abs(z - BRIDGE_Z_CENTER);
+    if (dx <= BRIDGE_HALF_W && dz <= BRIDGE_HALF_LEN) return 0.08 + Math.cos((dz / BRIDGE_HALF_LEN) * Math.PI * 0.5) * 1.28;
+    return -99;
+  }
+
+  function getTerrainHeight(x, z) {
+    const rawHill = (fbm(x + 40, z + 20) - 0.38) * 5.8;
+    const edgeDist = Math.max(Math.abs(x) - 55, Math.abs(z - 15) - 62, 0);
+    const rim = Math.min(14, edgeDist * edgeDist * 0.025);
+    const cabinFlat = 1 - smoothstep(11, 20, Math.hypot(x * 0.9, (z + 1.5) * 1.05));
+    const villageFlat = 1 - smoothstep(18, 28, Math.hypot(x * 0.92, (z - 54) * 0.95));
+    const pathDist = (z >= 1 && z <= 47) ? Math.abs(x - getPathCenterX(z)) : 99;
+    const pathFlat = 1 - smoothstep(2.6, 6.2, pathDist);
+    let h = (rawHill + rim) * (1 - Math.max(cabinFlat, villageFlat, pathFlat));
+    const riverCarve = 1 - smoothstep(2.2, 5.4, Math.abs(z - getRiverCenterZ(x)));
+    return h * (1 - riverCarve) - 1.55 * riverCarve;
+  }
+
+  function getWalkHeight(x, z) {
+    const bh = getBridgeHeight(x, z);
+    if (bh > -50) return bh;
+    if (x > -4.05 && x < 4.05 && z > -9.3 && z < -1.1) return 0.30;
+    if (x > -4.1 && x < 4.1 && z >= -1.1 && z < 0.75) return 0.24;
+    if (x > -1.4 && x < 1.4 && z >= 0.75 && z < 1.6) return 0.24 * (1 - (z - 0.75) / 0.85);
+    return getTerrainHeight(x, z);
+  }
+
+  /* =========================================================
+     3. WEB AUDIO SYNTHESIZER
+     ========================================================= */
+  let audioCtx = null;
+  function ensureAudio() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  }
+  function playSound(kind) {
+    try {
+      ensureAudio();
+      const t = audioCtx.currentTime;
+      if (kind === 'step') {
+        const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.055, audioCtx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (data.length * 0.32));
+        const src = audioCtx.createBufferSource(); src.buffer = buf;
+        const filt = audioCtx.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 320 + Math.random() * 140;
+        const g = audioCtx.createGain(); g.gain.setValueAtTime(0.075, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+        src.connect(filt); filt.connect(g); g.connect(audioCtx.destination);
+        src.start(t); return;
+      }
+      const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+      if (kind === 'plant' || kind === 'harvest') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(kind === 'plant' ? 280 : 490, t);
+        osc.frequency.exponentialRampToValueAtTime(kind === 'plant' ? 430 : 780, t + 0.14);
+        gain.gain.setValueAtTime(0.11, t); gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      } else if (kind === 'water') {
+        osc.type = 'sine'; osc.frequency.setValueAtTime(620, t); osc.frequency.exponentialRampToValueAtTime(290, t + 0.22);
+        gain.gain.setValueAtTime(0.09, t); gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+      } else if (kind === 'grind') {
+        osc.type = 'sawtooth'; osc.frequency.setValueAtTime(130, t); osc.frequency.linearRampToValueAtTime(92, t + 0.22);
+        gain.gain.setValueAtTime(0.08, t); gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+      } else if (kind === 'brew') {
+        osc.type = 'sine'; osc.frequency.setValueAtTime(340, t); osc.frequency.exponentialRampToValueAtTime(880, t + 0.38);
+        gain.gain.setValueAtTime(0.14, t); gain.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+      } else if (kind === 'coin') {
+        osc.type = 'sine'; osc.frequency.setValueAtTime(1046, t); osc.frequency.setValueAtTime(1318, t + 0.08);
+        gain.gain.setValueAtTime(0.12, t); gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      }
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(t); osc.stop(t + 0.45);
+    } catch (e) {}
+  }
+
+  /* =========================================================
+     4. INDEXEDDB PERSISTENCE
+     ========================================================= */
+  const DB_NAME = 'ForestAlchemistPBR_DB', STORE_NAME = 'textures';
+  function openTexDB() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => req.result.createObjectStore(STORE_NAME);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  async function saveTexToDB(key, dataUrl) { try { const db = await openTexDB(); db.transaction(STORE_NAME, 'readwrite').objectStore(STORE_NAME).put(dataUrl, key); } catch (e) {} }
+  async function loadAllTexFromDB() {
+    try {
+      const db = await openTexDB();
+      return await new Promise((resolve) => {
+        const out = {}, req = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).openCursor();
+        req.onsuccess = (e) => { const c = e.target.result; if (c) { out[c.key] = c.value; c.continue(); } else resolve(out); };
+        req.onerror = () => resolve({});
+      });
+    } catch (e) { return {}; }
+  }
+  async function clearTexDB() { try { const db = await openTexDB(); db.transaction(STORE_NAME, 'readwrite').objectStore(STORE_NAME).clear(); } catch (e) {} }
+
+  /* =========================================================
+     5. THREE.JS RENDERER, SKY, LIGHTING & 1ST-PERSON VIEWMODEL
+     ========================================================= */
+  const container = document.getElementById('canvas-container');
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.14;
+  container.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x9b8870, 0.0112);
+
+  const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.08, 280);
+  camera.position.set(0, 1.85, 6.2);
+  scene.add(camera);
+
+  // 1st-Person Hands & Held Item Viewmodel attached to Camera
+  const vmGroup = new THREE.Group();
+  camera.add(vmGroup);
+
+  const gloveMat = new THREE.MeshStandardMaterial({ color: 0x4b3222, roughness: 0.78, metalness: 0.08 });
+  const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x383226, roughness: 0.92 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xc29a48, roughness: 0.35, metalness: 0.75 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0xdff6ff, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.55 });
+
+  // Right Hand & Forearm
+  const rightHand = new THREE.Group();
+  rightHand.position.set(0.36, -0.34, -0.58);
+  const rArm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.068, 0.42, 10), sleeveMat);
+  rArm.rotation.x = Math.PI * 0.42; rArm.position.set(0.06, -0.06, 0.14);
+  const rGlove = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.15), gloveMat);
+  rightHand.add(rArm, rGlove);
+
+  // Held Tool/Item Container in Right Hand
+  const heldItemGroup = new THREE.Group();
+  heldItemGroup.position.set(-0.04, 0.08, -0.10);
+  rightHand.add(heldItemGroup);
+  vmGroup.add(rightHand);
+
+  // Left Hand (subtle counterbalance / holding mortar when needed)
+  const leftHand = new THREE.Group();
+  leftHand.position.set(-0.38, -0.40, -0.55);
+  const lArm = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.065, 0.40, 10), sleeveMat);
+  lArm.rotation.x = Math.PI * 0.42; lArm.position.set(-0.06, -0.06, 0.14);
+  const lGlove = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.15), gloveMat);
+  leftHand.add(lArm, lGlove);
+  vmGroup.add(leftHand);
+
+  let vmSwing = 0;
+  function updateHeldViewmodel() {
+    while (heldItemGroup.children.length) heldItemGroup.remove(heldItemGroup.children[0]);
+    const sel = getSelectedItem();
+    if (!sel) {
+      // Default brass pestle / harvesting tool
+      const pestleTool = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.028, 0.24, 10), brassMat);
+      pestleTool.rotation.x = -0.35;
+      heldItemGroup.add(pestleTool);
+      return;
+    }
+    const it = ITEMS[sel.id];
+    if (it.type === 'potion') {
+      const flask = new THREE.Mesh(new THREE.SphereGeometry(0.065, 14, 12), glassMat);
+      const liq = new THREE.Mesh(
+        new THREE.SphereGeometry(0.052, 12, 10),
+        new THREE.MeshStandardMaterial({ color: it.color, emissive: it.color, emissiveIntensity: 0.45, roughness: 0.2 })
+      );
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.06, 10), glassMat);
+      neck.position.y = 0.075;
+      const cork = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.018, 0.025, 8), gloveMat);
+      cork.position.y = 0.11;
+      heldItemGroup.add(flask, liq, neck, cork);
+    } else if (it.type === 'seed') {
+      const pouch = new THREE.Mesh(new THREE.DodecahedronGeometry(0.065, 1), new THREE.MeshStandardMaterial({ color: 0x7d6342, roughness: 0.92 }));
+      const gem = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 8), new THREE.MeshStandardMaterial({ color: it.color, emissive: it.color, emissiveIntensity: 0.35 }));
+      gem.position.y = 0.06;
+      heldItemGroup.add(pouch, gem);
+    } else {
+      const stem = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.18, 6), new THREE.MeshStandardMaterial({ color: 0x3b6e2e, roughness: 0.85 }));
+      const bloom = new THREE.Mesh(new THREE.DodecahedronGeometry(0.048, 0), new THREE.MeshStandardMaterial({ color: it.color, emissive: it.color, emissiveIntensity: 0.35, roughness: 0.5 }));
+      bloom.position.y = 0.09;
+      heldItemGroup.add(stem, bloom);
+    }
+  }
+
+  function buildEnvMap(topCol, midCol, botCol) {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envScene = new THREE.Scene();
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      uniforms: { cTop: { value: new THREE.Color(topCol) }, cMid: { value: new THREE.Color(midCol) }, cBot: { value: new THREE.Color(botCol) } },
+      vertexShader: `varying vec3 vPos; void main(){ vPos = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+      fragmentShader: `uniform vec3 cTop, cMid, cBot; varying vec3 vPos;
+        void main(){ float h = vPos.y; vec3 col = h > 0.0 ? mix(cMid, cTop, pow(h, 0.65)) : mix(cMid, cBot, pow(-h, 0.55)); gl_FragColor = vec4(col, 1.0); }`
+    });
+    envScene.add(new THREE.Mesh(new THREE.SphereGeometry(40, 24, 16), skyMat));
+    const rt = pmrem.fromScene(envScene, 0.04);
+    scene.environment = rt.texture;
+    pmrem.dispose();
+  }
+
+  const skyUniforms = {
+    uTime: { value: 0 },
+    cTop: { value: new THREE.Color(0x325b86) },
+    cHorizon: { value: new THREE.Color(0xe6b57e) },
+    cSun: { value: new THREE.Color(0xfff1c9) },
+    sunDir: { value: new THREE.Vector3(0.55, 0.28, -0.78).normalize() },
+    cloudAlpha: { value: 0.44 }
+  };
+  const skyDome = new THREE.Mesh(
+    new THREE.SphereGeometry(240, 32, 20),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, uniforms: skyUniforms,
+      vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+      fragmentShader: `
+        uniform float uTime, cloudAlpha;
+        uniform vec3 cTop, cHorizon, cSun, sunDir;
+        varying vec3 vDir;
+        float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float noise(vec2 p){
+          vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+          return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y);
+        }
+        float fbmC(vec2 p){ return noise(p)*0.55 + noise(p*2.1)*0.28 + noise(p*4.3)*0.17; }
+        void main(){
+          vec3 d = normalize(vDir);
+          float h = clamp(d.y, 0.0, 1.0);
+          vec3 col = mix(cHorizon, cTop, pow(h, 0.52));
+          float s = max(dot(d, normalize(sunDir)), 0.0);
+          col += cSun * (pow(s, 64.0) * 1.15 + pow(s, 7.0) * 0.24);
+          if (d.y > 0.04) {
+            vec2 uv = d.xz / (d.y + 0.18) * 1.6 + vec2(uTime * 0.012, uTime * 0.005);
+            float cl = smoothstep(0.48, 0.78, fbmC(uv)) * smoothstep(0.04, 0.24, d.y);
+            vec3 cloudCol = mix(cHorizon * 1.08, cSun, 0.35 + pow(s, 3.0) * 0.5);
+            col = mix(col, cloudCol, cl * cloudAlpha);
+          }
+          gl_FragColor = vec4(col, 1.0);
+        }`
+    })
+  );
+  scene.add(skyDome);
+
+  const hemiLight = new THREE.HemisphereLight(0xcbe0f5, 0x3b442a, 0.68);
+  scene.add(hemiLight);
+
+  const sunLight = new THREE.DirectionalLight(0xffdfb0, 2.45);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.set(2048, 2048);
+  sunLight.shadow.camera.near = 2; sunLight.shadow.camera.far = 170;
+  const sd = 68;
+  sunLight.shadow.camera.left = -sd; sunLight.shadow.camera.right = sd;
+  sunLight.shadow.camera.top = sd; sunLight.shadow.camera.bottom = -sd;
+  sunLight.shadow.bias = -0.0005;
+  scene.add(sunLight);
+
+  const TIME_PRESETS = [
+    { name: '골든아워 석양', top: 0x325b86, hor: 0xe6b57e, fog: 0x9b8870, sun: 0xffd79b, sunI: 2.45, hemi: 0.68, pos: [42, 24, -42], exp: 1.14, cloud: 0.44 },
+    { name: '청명한 한낮',   top: 0x2a76c2, hor: 0xd0e6f5, fog: 0xaabfa8, sun: 0xfff8e6, sunI: 2.65, hemi: 0.88, pos: [26, 56, -20], exp: 1.08, cloud: 0.48 },
+    { name: '신비로운 황혼', top: 0x182447, hor: 0xb8685c, fog: 0x514756, sun: 0xff9466, sunI: 1.38, hemi: 0.46, pos: [-44, 12, -32], exp: 1.06, cloud: 0.36 },
+    { name: '달빛 밤숲',     top: 0x060c1a, hor: 0x192a42, fog: 0x101824, sun: 0x89b4ff, sunI: 0.72, hemi: 0.30, pos: [-24, 40, 28], exp: 1.02, cloud: 0.22 },
+  ];
+  let timeIdx = 0;
+  function applyTimePreset(idx) {
+    timeIdx = idx % TIME_PRESETS.length;
+    const p = TIME_PRESETS[timeIdx];
+    skyUniforms.cTop.value.setHex(p.top); skyUniforms.cHorizon.value.setHex(p.hor);
+    skyUniforms.sunDir.value.set(...p.pos).normalize(); skyUniforms.cloudAlpha.value = p.cloud;
+    scene.fog.color.setHex(p.fog); sunLight.color.setHex(p.sun); sunLight.intensity = p.sunI;
+    sunLight.position.set(...p.pos); hemiLight.intensity = p.hemi; renderer.toneMappingExposure = p.exp;
+    buildEnvMap(p.top, p.hor, 0x22291c);
+  }
+  applyTimePreset(0);
+
+  /* =========================================================
+     6. PBR TEXTURE MANAGER + SOBEL NORMAL/ROUGHNESS SYNTHESIS
+     ========================================================= */
+  const MAX_ANISO = renderer.capabilities.getMaxAnisotropy();
+  const loadedDataUrls = {}, materialsByKey = {};
+
+  function createSobelMapsFromImage(img, normalStrength = 1.5, roughBase = 0.85) {
+    const size = 512, c = document.createElement('canvas'); c.width = size; c.height = size;
+    const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0, size, size);
+    const src = ctx.getImageData(0, 0, size, size).data;
+    const gray = new Float32Array(size * size);
+    for (let i = 0; i < size * size; i++) gray[i] = (src[i*4]*0.299 + src[i*4+1]*0.587 + src[i*4+2]*0.114) / 255.0;
+    const nc = document.createElement('canvas'); nc.width = size; nc.height = size;
+    const nctx = nc.getContext('2d'), nImg = nctx.createImageData(size, size), nd = nImg.data;
+    const rc = document.createElement('canvas'); rc.width = size; rc.height = size;
+    const rctx = rc.getContext('2d'), rImg = rctx.createImageData(size, size), rd = rImg.data;
+    const gAt = (x, y) => gray[((y + size) % size) * size + ((x + size) % size)];
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const tl = gAt(x-1, y-1), t = gAt(x, y-1), tr = gAt(x+1, y-1);
+        const l  = gAt(x-1, y),                    r  = gAt(x+1, y);
+        const bl = gAt(x-1, y+1), b = gAt(x, y+1), br = gAt(x+1, y+1);
+        const dx = (tr + 2*r + br - tl - 2*l - bl) * normalStrength;
+        const dy = (bl + 2*b + br - tl - 2*t - tr) * normalStrength;
+        const inv = 1.0 / Math.sqrt(dx*dx + dy*dy + 1.0);
+        const idx = (y * size + x) * 4;
+        nd[idx] = Math.round((-dx*inv*0.5 + 0.5)*255); nd[idx+1] = Math.round((-dy*inv*0.5 + 0.5)*255);
+        nd[idx+2] = Math.round((inv*0.5 + 0.5)*255); nd[idx+3] = 255;
+        const rByte = Math.round(Math.max(0.25, Math.min(0.98, roughBase + (0.5 - gray[y*size+x])*0.28))*255);
+        rd[idx] = rd[idx+1] = rd[idx+2] = rByte; rd[idx+3] = 255;
+      }
+    }
+    nctx.putImageData(nImg, 0, 0); rctx.putImageData(rImg, 0, 0);
+    return { normalTex: new THREE.CanvasTexture(nc), roughTex: new THREE.CanvasTexture(rc) };
+  }
+
+  function makeProceduralCanvas(key) {
+    const size = 256, c = document.createElement('canvas'); c.width = size; c.height = size;
+    const ctx = c.getContext('2d');
+    const r = (s) => { const x = Math.sin(s) * 43758.5453; return x - Math.floor(x); };
+    if (key === 'forestFloor') {
+      ctx.fillStyle = '#334623'; ctx.fillRect(0,0,size,size);
+      for (let i=0;i<2200;i++) { ctx.fillStyle = ['#28381b','#3c5328','#4c6630','#3a2f21','#5e4628'][i%5]; ctx.beginPath(); ctx.arc(r(i*1.3)*size, r(i*2.7)*size, 1+r(i*3.1)*5, 0, Math.PI*2); ctx.fill(); }
+    } else if (key === 'cabinWood' || key === 'workbench') {
+      ctx.fillStyle = key === 'workbench' ? '#4b3524' : '#523a27'; ctx.fillRect(0,0,size,size);
+      for (let p=0;p<6;p++) { const y = p*(size/6); ctx.fillStyle = p%2 ? '#4c3522' : '#5b412c'; ctx.fillRect(0, y, size, size/6-2); ctx.fillStyle = '#24180e'; ctx.fillRect(0, y+size/6-2, size, 2); }
+      for (let i=0;i<450;i++) { ctx.fillStyle = 'rgba(20,12,6,0.16)'; ctx.fillRect(r(i)*size, r(i*4)*size, 25+r(i*2)*65, 1.5); }
+    } else if (key === 'cobbleRoad') {
+      ctx.fillStyle = '#474e3d'; ctx.fillRect(0,0,size,size);
+      for (let row=0;row<8;row++) for (let col=0;col<6;col++) { const x = col*43 + (row%2)*20, y = row*32, g = 108 + Math.floor(r(row*11+col*7)*44); ctx.fillStyle = `rgb(${g},${g-2},${g-6})`; ctx.fillRect((x%size), y+2, 36, 26); }
+    } else if (key === 'treeBark') {
+      ctx.fillStyle = '#413327'; ctx.fillRect(0,0,size,size);
+      for (let i=0;i<550;i++) { ctx.fillStyle = i%7===0 ? '#3f5429' : (i%2 ? '#2b2018' : '#574535'); ctx.fillRect(r(i*3)*size, r(i*5)*size, 2+r(i)*5, 22+r(i*2)*45); }
+    } else if (key === 'gardenSoil') {
+      ctx.fillStyle = '#2e2117'; ctx.fillRect(0,0,size,size);
+      for (let i=0;i<1600;i++) { ctx.fillStyle = ['#231810','#3c2b1e','#493626','#1c130c'][i%4]; ctx.fillRect(r(i*2)*size, r(i*3)*size, 2+r(i)*4, 2+r(i*5)*4); }
+    } else if (key === 'villageWall') {
+      ctx.fillStyle = '#dad0b8'; ctx.fillRect(0,0,size,size);
+      for (let i=0;i<600;i++) { ctx.fillStyle = 'rgba(130,115,92,0.12)'; ctx.fillRect(r(i)*size, r(i*2)*size, 8, 8); }
+      ctx.fillStyle = '#756f64'; ctx.fillRect(0, size*0.70, size, size*0.30);
+      ctx.fillStyle = '#463323'; ctx.fillRect(0, size*0.66, size, 12); ctx.fillRect(0, 0, 12, size*0.67); ctx.fillRect(size*0.48, 0, 12, size*0.67); ctx.fillRect(size-12, 0, 12, size*0.67); ctx.fillRect(0, size*0.32, size, 10);
+    } else if (key === 'roofShingle') {
+      ctx.fillStyle = '#534d44'; ctx.fillRect(0,0,size,size);
+      for (let row=0;row<8;row++) for (let col=0;col<7;col++) { const x = col*38 + (row%2)*19, y = row*32; ctx.fillStyle = r(row*13+col*5) > 0.76 ? '#495c34' : '#655e54'; ctx.fillRect(x%size, y, 34, 29); ctx.strokeStyle = '#2a2620'; ctx.strokeRect(x%size, y, 34, 29); }
+    }
+    return c;
+  }
+
+  function registerMaterial(key, opts = {}) {
+    const slot = TEXTURE_SLOTS.find(s => s.key === key), procCanvas = makeProceduralCanvas(key);
+    const map = new THREE.CanvasTexture(procCanvas);
+    map.wrapS = map.wrapT = THREE.RepeatWrapping; const rep = opts.repeat || slot.repeat;
+    map.repeat.set(rep[0], rep[1]); map.encoding = THREE.sRGBEncoding; map.anisotropy = MAX_ANISO;
+    const { normalTex, roughTex } = createSobelMapsFromImage(procCanvas, slot.normalStrength, slot.roughBase);
+    [normalTex, roughTex].forEach(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep[0], rep[1]); t.anisotropy = MAX_ANISO; });
+    const mat = new THREE.MeshStandardMaterial({
+      map, normalMap: normalTex, roughnessMap: roughTex, normalScale: new THREE.Vector2(1.05, 1.05),
+      roughness: 1.0, metalness: opts.metalness ?? 0.04, envMapIntensity: 0.65,
+      color: opts.color ?? 0xffffff, vertexColors: !!opts.vertexColors
+    });
+    mat.userData.pbrRepeat = rep;
+    if (!materialsByKey[key]) materialsByKey[key] = [];
+    materialsByKey[key].push(mat);
+    return mat;
+  }
+
+  function applyImageToPBRSlot(key, url) {
+    return new Promise((resolve) => {
+      const slot = TEXTURE_SLOTS.find(s => s.key === key);
+      if (!slot) return resolve(false);
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        const c = document.createElement('canvas'); c.width = 768; c.height = 768;
+        c.getContext('2d').drawImage(img, 0, 0, 768, 768);
+        const mats = materialsByKey[key] || [];
+        const { normalTex: baseNorm, roughTex: baseRough } = createSobelMapsFromImage(c, slot.normalStrength, slot.roughBase);
+        mats.forEach(mat => {
+          const rep = mat.userData.pbrRepeat || slot.repeat;
+          const tex = new THREE.CanvasTexture(c);
+          tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(rep[0], rep[1]); tex.encoding = THREE.sRGBEncoding; tex.anisotropy = MAX_ANISO;
+          const nTex = baseNorm.clone(); nTex.needsUpdate = true; nTex.wrapS = nTex.wrapT = THREE.RepeatWrapping; nTex.repeat.set(rep[0], rep[1]); nTex.anisotropy = MAX_ANISO;
+          const rTex = baseRough.clone(); rTex.needsUpdate = true; rTex.wrapS = rTex.wrapT = THREE.RepeatWrapping; rTex.repeat.set(rep[0], rep[1]); rTex.anisotropy = MAX_ANISO;
+          if (mat.map) mat.map.dispose(); if (mat.normalMap) mat.normalMap.dispose(); if (mat.roughnessMap) mat.roughnessMap.dispose();
+          mat.map = tex; mat.normalMap = nTex; mat.roughnessMap = rTex; mat.normalScale.set(1.38, 1.38); mat.needsUpdate = true;
+        });
+        resolve(true);
+      };
+      img.onerror = () => resolve(false);
+      img.src = url;
+    });
+  }
+
+  /* =========================================================
+     7. WORLD CONSTRUCTION (TERRAIN, RIVER, BRIDGE, CABIN, VILLAGE, CLOCKTOWER)
+     ========================================================= */
+  const colliders = [], interactables = [], flickeringLights = [], smokeEmitters = [];
+  function addBoxCollider(cx, cz, w, d) { colliders.push({ minX: cx - w/2, maxX: cx + w/2, minZ: cz - d/2, maxZ: cz + d/2 }); }
+
+  const darkTimberMat = new THREE.MeshStandardMaterial({ color: 0x3b281a, roughness: 0.88, metalness: 0.04 });
+  const stoneMat      = new THREE.MeshStandardMaterial({ color: 0x736f67, roughness: 0.92, metalness: 0.05 });
+  const mossyStoneMat = new THREE.MeshStandardMaterial({ color: 0x5c6654, roughness: 0.94, metalness: 0.04 });
+  const ironMat       = new THREE.MeshStandardMaterial({ color: 0x26282b, roughness: 0.42, metalness: 0.82 });
+  const warmGlassMat  = new THREE.MeshStandardMaterial({ color: 0xffd88c, emissive: 0xffae42, emissiveIntensity: 0.72, roughness: 0.2 });
+  const fabricRedMat  = new THREE.MeshStandardMaterial({ color: 0x8e2c2a, roughness: 0.9 });
+  const fabricBlueMat = new THREE.MeshStandardMaterial({ color: 0x2f4d6d, roughness: 0.9 });
+  const fabricCreamMat= new THREE.MeshStandardMaterial({ color: 0xd8cdb8, roughness: 0.92 });
+  const hayMat        = new THREE.MeshStandardMaterial({ color: 0xc9a857, roughness: 0.95 });
+
+  const cabinWallMat   = registerMaterial('cabinWood', { repeat: [2.2, 1.3] });
+  const roofMat        = registerMaterial('roofShingle', { repeat: [3.2, 2.0] });
+  const workbenchMat   = registerMaterial('workbench', { repeat: [2, 1] });
+  const barkMat        = registerMaterial('treeBark', { repeat: [1.5, 3] });
+  const soilMat        = registerMaterial('gardenSoil', { repeat: [1.6, 1.6] });
+  const villageWallMat = registerMaterial('villageWall', { repeat: [2, 1.1] });
+  const cobbleStoneMat = registerMaterial('cobbleRoad', { repeat: [2.5, 2.5] });
+
+  // Terrain
+  const groundMat = registerMaterial('forestFloor', { repeat: [44, 44], vertexColors: true });
+  const groundGeo = new THREE.PlaneGeometry(180, 180, 128, 128);
+  groundGeo.rotateX(-Math.PI / 2);
+  const gPos = groundGeo.attributes.position, gCol = new Float32Array(gPos.count * 3), cTmp = new THREE.Color();
+  for (let i = 0; i < gPos.count; i++) {
+    const x = gPos.getX(i), z = gPos.getZ(i), y = getTerrainHeight(x, z);
+    gPos.setY(i, y);
+    const rDist = Math.abs(z - getRiverCenterZ(x));
+    if (rDist < 4.5) cTmp.setRGB(0.76, 0.72, 0.62);
+    else if (y > 2.2) cTmp.setRGB(0.84, 0.90, 0.78);
+    else { const n = 0.88 + valueNoise(x * 0.14, z * 0.14) * 0.20; cTmp.setRGB(n, n * 1.02, n * 0.94); }
+    gCol[i*3] = cTmp.r; gCol[i*3+1] = cTmp.g; gCol[i*3+2] = cTmp.b;
+  }
+  groundGeo.setAttribute('color', new THREE.BufferAttribute(gCol, 3));
+  groundGeo.computeVertexNormals();
+  const ground = new THREE.Mesh(groundGeo, groundMat); ground.receiveShadow = true; scene.add(ground);
+
+  // River Water Shader
+  const waterUniforms = {
+    uTime: { value: 0 }, uDeepColor: { value: new THREE.Color(0x163d48) },
+    uShallowColor: { value: new THREE.Color(0x3b7d85) }, uSkyColor: { value: new THREE.Color(0xdcb88c) },
+    uSunDir: { value: skyUniforms.sunDir.value }
+  };
+  const waterGeo = new THREE.PlaneGeometry(150, 11.5, 96, 12); waterGeo.rotateX(-Math.PI / 2);
+  const wPos = waterGeo.attributes.position;
+  for (let i = 0; i < wPos.count; i++) { wPos.setZ(i, getRiverCenterZ(wPos.getX(i)) + wPos.getZ(i)); wPos.setY(i, -0.42); }
+  waterGeo.computeVertexNormals();
+  const riverMesh = new THREE.Mesh(waterGeo, new THREE.ShaderMaterial({
+    transparent: true, uniforms: waterUniforms,
+    vertexShader: `uniform float uTime; varying vec3 vWorldPos; varying vec2 vUv;
+      void main(){ vUv = uv; vec3 p = position; p.y += sin(p.x*0.9 + uTime*2.2)*0.025 + cos(p.z*1.3 - uTime*1.8)*0.018;
+      vec4 wp = modelMatrix * vec4(p,1.0); vWorldPos = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+    fragmentShader: `uniform float uTime; uniform vec3 uDeepColor, uShallowColor, uSkyColor, uSunDir; varying vec3 vWorldPos; varying vec2 vUv;
+      void main(){
+        float w1 = sin(vWorldPos.x*2.6 + uTime*2.4 + sin(vWorldPos.z*2.1));
+        float w2 = cos(vWorldPos.z*3.4 - uTime*1.9 + vWorldPos.x*1.2);
+        vec3 n = normalize(vec3((w1+w2)*0.08, 1.0, (w2-w1)*0.08));
+        vec3 viewDir = normalize(cameraPosition - vWorldPos);
+        float fresnel = pow(1.0 - max(dot(viewDir, n), 0.0), 3.0);
+        float edgeDist = abs(vUv.y - 0.5) * 2.0;
+        vec3 col = mix(mix(uDeepColor, uShallowColor, smoothstep(0.25, 0.88, edgeDist)), uSkyColor, clamp(fresnel*0.72, 0.0, 0.75));
+        float spec = pow(max(dot(n, normalize(normalize(uSunDir)+viewDir)), 0.0), 72.0);
+        col += vec3(1.0, 0.92, 0.75) * spec * 0.95;
+        col = mix(col, vec3(0.86, 0.91, 0.89), smoothstep(0.76, 0.96, edgeDist + w1*0.08)*0.32);
+        gl_FragColor = vec4(col, smoothstep(1.0, 0.78, edgeDist) * 0.86);
+      }`
+  }));
+  scene.add(riverMesh);
+
+  // Curved Cobblestone Path
+  (function buildCurvedPath() {
+    const segs = 64, halfW = 2.0, zStart = 1.8, zEnd = 45.0, pos = [], uvs = [], idx = [];
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs, z = zStart + (zEnd - zStart) * t, cx = getPathCenterX(z);
+      const isRiver = Math.abs(z - BRIDGE_Z_CENTER) < (BRIDGE_HALF_LEN - 0.6);
+      pos.push(cx - halfW, isRiver ? -1.4 : getTerrainHeight(cx - halfW, z) + 0.045, z, cx + halfW, isRiver ? -1.4 : getTerrainHeight(cx + halfW, z) + 0.045, z);
+      uvs.push(0, t * 18, 1.5, t * 18);
+      if (i < segs) { const a = i*2, b = a+1, c = a+2, d = a+3; idx.push(a, c, b, b, c, d); }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(idx); geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, registerMaterial('cobbleRoad', { repeat: [1, 1] }));
+    mesh.receiveShadow = true; scene.add(mesh);
+  })();
+
+  const plaza = new THREE.Mesh(new THREE.CircleGeometry(15.5, 40), registerMaterial('cobbleRoad', { repeat: [10, 10] }));
+  plaza.rotation.x = -Math.PI / 2; plaza.position.set(0, 0.04, 52); plaza.receiveShadow = true; scene.add(plaza);
+
+  // Stone Bridge
+  (function buildStoneBridge() {
+    const g = new THREE.Group(), bx = BRIDGE_X_CENTER, bz = BRIDGE_Z_CENTER, deckSteps = 16;
+    for (let i = 0; i < deckSteps; i++) {
+      const tm = (-1 + (2 * (i + 0.5)) / deckSteps), zLocal = tm * BRIDGE_HALF_LEN;
+      const h = 0.08 + Math.cos(tm * Math.PI * 0.5) * 1.28;
+      const slope = -Math.sin(tm * Math.PI * 0.5) * (1.28 * Math.PI * 0.5 / BRIDGE_HALF_LEN);
+      const plankLen = (BRIDGE_HALF_LEN * 2) / deckSteps + 0.08;
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(BRIDGE_HALF_W * 2, 0.28, plankLen), cobbleStoneMat);
+      deck.position.set(bx, h - 0.14, bz + zLocal); deck.rotation.x = -Math.atan(slope); deck.castShadow = true; deck.receiveShadow = true; g.add(deck);
+      [-1, 1].forEach(side => {
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.85, plankLen), stoneMat);
+        wall.position.set(bx + side * (BRIDGE_HALF_W - 0.14), h + 0.34, bz + zLocal); wall.rotation.x = -Math.atan(slope); wall.castShadow = true; wall.receiveShadow = true; g.add(wall);
+      });
+    }
+    [-2.4, 2.4].forEach(zOff => [-1.7, 1.7].forEach(xOff => {
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(0.75, 2.4, 0.85), mossyStoneMat);
+      pier.position.set(bx + xOff, -0.4, bz + zOff); pier.castShadow = true; g.add(pier);
+    }));
+    [-BRIDGE_HALF_LEN + 0.35, BRIDGE_HALF_LEN - 0.35].forEach(zOff => [-1, 1].forEach(side => {
+      const px = bx + side * (BRIDGE_HALF_W - 0.14), pz = bz + zOff;
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.75, 0.46), stoneMat);
+      pillar.position.set(px, 0.92, pz); pillar.castShadow = true; g.add(pillar);
+      if (side === 1) {
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffdf8e }));
+        bulb.position.set(px - 0.18, 1.78, pz); g.add(bulb);
+        const pl = new THREE.PointLight(0xffb85c, 1.15, 13, 1.8); pl.position.set(px - 0.2, 1.75, pz); g.add(pl);
+        flickeringLights.push({ light: pl, base: 1.15, phase: pz });
+      }
+    }));
+    addBoxCollider(bx - BRIDGE_HALF_W - 0.15, bz, 0.5, BRIDGE_HALF_LEN * 2);
+    addBoxCollider(bx + BRIDGE_HALF_W + 0.15, bz, 0.5, BRIDGE_HALF_LEN * 2);
+    scene.add(g);
+  })();
+
+  function createGableTriangle(width, height, depth, mat) {
+    const shape = new THREE.Shape(); shape.moveTo(-width/2, 0); shape.lineTo(width/2, 0); shape.lineTo(0, height); shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false }); geo.translate(0, 0, -depth/2);
+    const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = true; mesh.receiveShadow = true; return mesh;
+  }
+
+  // Alchemist Cabin
+  (function buildAlchemistCabin() {
+    const g = new THREE.Group(), cz = -5.2;
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.45, 8.6), stoneMat); plinth.position.set(0, 0.08, cz); plinth.receiveShadow = true; plinth.castShadow = true; g.add(plinth);
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(8.3, 0.12, 8.1), registerMaterial('cabinWood', { repeat: [3.2, 3.2] })); floor.position.set(0, 0.28, cz); floor.receiveShadow = true; g.add(floor);
+    const porch = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.24, 2.1), cabinWallMat); porch.position.set(0, 0.14, -0.15); porch.receiveShadow = true; porch.castShadow = true; g.add(porch);
+    const step1 = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.14, 0.5), cabinWallMat); step1.position.set(0, 0.07, 1.12); step1.receiveShadow = true; g.add(step1);
+    [-3.95, -1.45, 1.45, 3.95].forEach(px => { const p = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.85, 0.18), darkTimberMat); p.position.set(px, 1.65, 0.72); p.castShadow = true; g.add(p); });
+    [-2.7, 2.7].forEach(rx => {
+      const rt = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.1, 0.12), darkTimberMat); rt.position.set(rx, 1.15, 0.72); g.add(rt);
+      const rb = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.08, 0.1), darkTimberMat); rb.position.set(rx, 0.52, 0.72); g.add(rb);
+      addBoxCollider(rx, 0.72, 2.45, 0.3);
+    });
+    const porchRoof = new THREE.Mesh(new THREE.BoxGeometry(8.9, 0.16, 2.6), roofMat); porchRoof.position.set(0, 3.15, -0.1); porchRoof.rotation.x = 0.22; porchRoof.castShadow = true; g.add(porchRoof);
+    function wall(w, h, d, x, y, z, col = true) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), cabinWallMat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; g.add(m); if (col) addBoxCollider(x, z, w+0.3, d+0.3); }
+    wall(8.2, 3.25, 0.32, 0, 1.95, -9.2); wall(0.32, 3.25, 8.2, -4.05, 1.95, cz); wall(0.32, 3.25, 8.2, 4.05, 1.95, cz);
+    wall(2.9, 3.25, 0.32, -2.65, 1.95, -1.15); wall(2.9, 3.25, 0.32, 2.65, 1.95, -1.15); wall(2.4, 0.92, 0.32, 0, 3.12, -1.15, false);
+    const gB = createGableTriangle(8.3, 2.45, 0.30, cabinWallMat); gB.position.set(0, 3.55, -9.2); g.add(gB);
+    const gF = createGableTriangle(8.3, 2.45, 0.30, cabinWallMat); gF.position.set(0, 3.55, -1.15); g.add(gF);
+    const slope = Math.atan2(2.45, 4.15), rLen = Math.hypot(4.55, 2.68);
+    const rL = new THREE.Mesh(new THREE.BoxGeometry(rLen, 0.22, 9.5), roofMat); rL.position.set(-2.22, 4.72, cz); rL.rotation.z = slope; rL.castShadow = true; g.add(rL);
+    const rR = new THREE.Mesh(new THREE.BoxGeometry(rLen, 0.22, 9.5), roofMat); rR.position.set(2.22, 4.72, cz); rR.rotation.z = -slope; rR.castShadow = true; g.add(rR);
+    const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 9.6), darkTimberMat); ridge.position.set(0, 6.02, cz); g.add(ridge);
+    for (let z = -8.0; z <= -2.4; z += 1.85) {
+      const bm = new THREE.Mesh(new THREE.BoxGeometry(7.9, 0.18, 0.18), darkTimberMat); bm.position.set(0, 3.45, z); g.add(bm);
+    }
+    const hearth = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.6, 1.35), stoneMat); hearth.position.set(2.55, 1.0, -8.35); g.add(hearth);
+    const chim = new THREE.Mesh(new THREE.BoxGeometry(1.25, 6.2, 1.15), stoneMat); chim.position.set(2.55, 4.4, -8.45); chim.castShadow = true; g.add(chim);
+    smokeEmitters.push(new THREE.Vector3(2.55, 7.65, -8.45));
+    const hf = new THREE.PointLight(0xff8c38, 2.6, 14, 1.7); hf.position.set(2.1, 1.25, -7.35); g.add(hf); flickeringLights.push({ light: hf, base: 2.5, phase: 1.2 });
+    const pl = new THREE.PointLight(0xffcb78, 1.7, 15, 1.7); pl.position.set(1.45, 2.55, 0.72); g.add(pl); flickeringLights.push({ light: pl, base: 1.65, phase: 3.1 });
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.92, 1.15), workbenchMat); bench.position.set(-1.75, 0.78, -8.1); bench.castShadow = true; bench.receiveShadow = true; g.add(bench);
+    addBoxCollider(-1.75, -8.1, 3.6, 1.25);
+    scene.add(g);
+  })();
+
+  // Mortar & Cauldron
+  const mortarBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.16, 0.22, 16), stoneMat);
+  mortarBowl.position.set(-2.55, 1.36, -8.05); scene.add(mortarBowl);
+
+  const cauldronGroup = new THREE.Group(); cauldronGroup.position.set(0.55, 0.78, -7.65);
+  const cauldronBody = new THREE.Mesh(new THREE.SphereGeometry(0.62, 20, 16, 0, Math.PI*2, 0.32, Math.PI*0.72), ironMat);
+  const cauldronRim = new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.06, 10, 24), ironMat); cauldronRim.rotation.x = Math.PI/2; cauldronRim.position.y = 0.48;
+  const cauldronLiquidMat = new THREE.MeshStandardMaterial({ color: 0x3b8c6e, emissive: 0x1e5c48, emissiveIntensity: 0.85, roughness: 0.15 });
+  const cauldronLiquid = new THREE.Mesh(new THREE.CircleGeometry(0.51, 20), cauldronLiquidMat); cauldronLiquid.rotation.x = -Math.PI/2; cauldronLiquid.position.y = 0.43;
+  const cauldronLight = new THREE.PointLight(0x45d69c, 1.5, 7); cauldronLight.position.set(0, 0.9, 0);
+  cauldronGroup.add(cauldronBody, cauldronRim, cauldronLiquid, cauldronLight); scene.add(cauldronGroup);
+  addBoxCollider(0.55, -7.65, 1.4, 1.4);
+
+  // Herb Garden & Mushroom Pergola
+  const plots = [];
+  function createPlot(x, z, plotType, idx) {
+    const y = getTerrainHeight(x, z), group = new THREE.Group(); group.position.set(x, y, z);
+    let baseMesh;
+    if (plotType === 'herb') {
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.26, 2.15), cabinWallMat); frame.position.y = 0.13; frame.castShadow = true; frame.receiveShadow = true;
+      baseMesh = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.28, 1.88), soilMat.clone()); baseMesh.position.y = 0.15; baseMesh.receiveShadow = true;
+      materialsByKey['gardenSoil'].push(baseMesh.material); baseMesh.material.userData.pbrRepeat = [1.6, 1.6];
+      group.add(frame, baseMesh);
+    } else {
+      baseMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 2.25, 12), barkMat); baseMesh.rotation.z = Math.PI/2; baseMesh.position.y = 0.34; baseMesh.castShadow = true; group.add(baseMesh);
+    }
+    const plantGroup = new THREE.Group(); plantGroup.position.y = plotType === 'herb' ? 0.30 : 0.68; group.add(plantGroup); scene.add(group);
+    const plot = { id: idx, plotType, group, baseMesh, plantGroup, seedKey: null, progress: 0, watered: false, ready: false, growTime: 20 };
+    plots.push(plot);
+    interactables.push({
+      mesh: baseMesh, worldPos: new THREE.Vector3(x, y + 0.45, z), range: 3.4,
+      getLabel: () => {
+        if (!plot.seedKey) {
+          const sel = getSelectedItem();
+          if (sel && ITEMS[sel.id].type === 'seed' && ITEMS[sel.id].plantType === plotType) return `[E] ${ITEMS[sel.id].name} 심기`;
+          return plotType === 'herb' ? '허브 텃밭 (허브 씨앗 선택 후 E)' : '버섯 통나무 (버섯 포자 선택 후 E)';
+        }
+        if (plot.ready) return `[E] ${ITEMS[ITEMS[plot.seedKey].yields].name} 수확하기 ✨`;
+        const pct = Math.min(99, Math.floor((plot.progress / plot.growTime) * 100));
+        return plot.watered ? `성장 중 (${pct}% · 촉촉함)` : `[E] 물 주기 (${pct}% → 속도 2배)`;
+      },
+      action: () => interactPlot(plot)
+    });
+  }
+  for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) createPlot(-9.6 + c * 2.55, 3.2 + r * 2.75, 'herb', plots.length);
+  for (let i = 0; i < 3; i++) createPlot(7.4, 2.5 + i * 2.45, 'mushroom', plots.length);
+
+  function rebuildPlotPlantVisual(plot) {
+    while (plot.plantGroup.children.length) plot.plantGroup.remove(plot.plantGroup.children[0]);
+    if (!plot.seedKey) return;
+    const item = ITEMS[plot.seedKey], ratio = Math.min(1, plot.progress / plot.growTime), scale = 0.3 + ratio * 0.85;
+    for (let i = 0; i < (plot.plotType === 'herb' ? 5 : 4); i++) {
+      const ox = ((i % 3) - 1) * 0.45, oz = (Math.floor(i / 3) - 0.4) * 0.45;
+      if (plot.plotType === 'herb') {
+        const stem = new THREE.Mesh(new THREE.ConeGeometry(0.14*scale, 0.56*scale, 6), new THREE.MeshStandardMaterial({ color: 0x3b6e2e, roughness: 0.85 }));
+        stem.position.set(ox, 0.25*scale, oz); plot.plantGroup.add(stem);
+        if (ratio > 0.52) {
+          const bloom = new THREE.Mesh(new THREE.DodecahedronGeometry(0.11*scale), new THREE.MeshStandardMaterial({ color: item.color, emissive: plot.ready ? item.color : 0, emissiveIntensity: plot.ready ? 0.5 : 0 }));
+          bloom.position.set(ox, 0.55*scale, oz); plot.plantGroup.add(bloom);
+        }
+      } else {
+        const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.04*scale, 0.06*scale, 0.22*scale, 8), fabricCreamMat);
+        stalk.position.set((i-1.5)*0.42, 0.1*scale, 0);
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.17*scale, 12, 8, 0, Math.PI*2, 0, Math.PI*0.55), new THREE.MeshStandardMaterial({ color: item.color, emissive: plot.ready ? item.color : 0, emissiveIntensity: plot.ready ? 0.6 : 0.1 }));
+        cap.position.set((i-1.5)*0.42, 0.2*scale, 0); plot.plantGroup.add(stalk, cap);
+      }
+    }
+  }
+
+  // Oakhaven Village + Global Landmark: Stone Clocktower
+  function createMedievalHouse(x, z, rotY, opts = {}) {
+    const w = opts.w || 7.2, d = opts.d || 6.0, h1 = opts.h1 || 2.8, h2 = opts.h2 || 2.5, y0 = getTerrainHeight(x, z);
+    const g = new THREE.Group(); g.position.set(x, y0, z); g.rotation.y = rotY;
+    const lower = new THREE.Mesh(new THREE.BoxGeometry(w, h1, d), villageWallMat); lower.position.y = h1/2; lower.castShadow = true; lower.receiveShadow = true; g.add(lower);
+    const w2 = w+0.42, d2 = d+0.42, upper = new THREE.Mesh(new THREE.BoxGeometry(w2, h2, d2), villageWallMat); upper.position.y = h1+h2/2; upper.castShadow = true; g.add(upper);
+    const roofH = 2.65, gF = createGableTriangle(w2, roofH, 0.24, villageWallMat), gB = createGableTriangle(w2, roofH, 0.24, villageWallMat);
+    gF.position.set(0, h1+h2, d2/2-0.12); gB.position.set(0, h1+h2, -d2/2+0.12); g.add(gF, gB);
+    const slope = Math.atan2(roofH, w2/2), sLen = Math.hypot(w2/2+0.55, roofH+0.35);
+    const rL = new THREE.Mesh(new THREE.BoxGeometry(sLen, 0.22, d2+1.1), roofMat); rL.position.set(-w2*0.26, h1+h2+roofH*0.48, 0); rL.rotation.z = slope; rL.castShadow = true; g.add(rL);
+    const rR = new THREE.Mesh(new THREE.BoxGeometry(sLen, 0.22, d2+1.1), roofMat); rR.position.set(w2*0.26, h1+h2+roofH*0.48, 0); rR.rotation.z = -slope; rR.castShadow = true; g.add(rR);
+    [-w*0.26, w*0.26].forEach(wx => { const gl = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.94), warmGlassMat); gl.position.set(wx, h1+h2*0.52, d2/2+0.06); g.add(gl); });
+    scene.add(g); addBoxCollider(x, z, Math.max(w, d)+0.4, Math.max(w, d)+0.4);
+  }
+  createMedievalHouse(-15.5, 46, 0.42); createMedievalHouse(15.5, 45, -0.38);
+  createMedievalHouse(-13.5, 60, 0.85); createMedievalHouse(13.5, 60, -0.82);
+
+  // Global Landmark: Oakhaven Stone Clocktower (0, 67) visible from Cabin!
+  (function buildClocktower() {
+    const g = new THREE.Group(); g.position.set(0, getTerrainHeight(0, 67), 67);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(6.2, 16.5, 6.2), stoneMat); base.position.y = 8.25; base.castShadow = true; base.receiveShadow = true;
+    const belfry = new THREE.Mesh(new THREE.BoxGeometry(5.6, 3.8, 5.6), villageWallMat); belfry.position.y = 18.4; belfry.castShadow = true;
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(4.4, 7.5, 4), roofMat); spire.rotation.y = Math.PI/4; spire.position.y = 24.0; spire.castShadow = true;
+    const clockFace = new THREE.Mesh(new THREE.CircleGeometry(1.45, 20), warmGlassMat); clockFace.position.set(0, 14.2, -3.14); clockFace.rotation.y = Math.PI;
+    const beacon = new THREE.PointLight(0xffd27d, 2.2, 28, 1.5); beacon.position.set(0, 18.5, -3.6);
+    g.add(base, belfry, spire, clockFace, beacon); scene.add(g);
+    addBoxCollider(0, 67, 6.6, 6.6);
+  })();
+
+  // Village NPCs & Market Stall
+  const stallCounter = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.0, 1.25), workbenchMat); stallCounter.position.set(-7.8, 0.5, 49.0); stallCounter.rotation.y = 0.52; scene.add(stallCounter);
+  const stallRoof = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.12, 2.0), fabricRedMat); stallRoof.position.set(-7.8, 2.6, 49.0); stallRoof.rotation.y = 0.52; scene.add(stallRoof);
+  addBoxCollider(-7.8, 49.0, 3.4, 1.6);
+
+  function createNPC(x, z, cloakColor, name) {
+    const y = getTerrainHeight(x, z), g = new THREE.Group(); g.position.set(x, y, z);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.42, 1.35, 12), new THREE.MeshStandardMaterial({ color: cloakColor, roughness: 0.88 })); body.position.y = 0.68; body.castShadow = true;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 12), new THREE.MeshStandardMaterial({ color: 0xe6c2a0, roughness: 0.75 })); head.position.y = 1.56;
+    g.add(body, head); scene.add(g);
+    return { group: g, name, pos: new THREE.Vector3(x, y + 1.2, z) };
+  }
+  const merchantNPC = createNPC(-6.8, 48.0, 0x2c5c3f, '장터 상인 마르타');
+  const villagerA   = createNPC( 4.6, 48.8, 0x6b4332, '주민 토마스');
+  const villagerB   = createNPC(-2.2, 56.5, 0x3b4870, '주민 엘레나');
+
+  // Trees & Instanced Swaying Foliage
+  const oakMats = [new THREE.MeshStandardMaterial({ color: 0x2a4b21, roughness: 0.9 }), new THREE.MeshStandardMaterial({ color: 0x365b29, roughness: 0.88 })];
+  const pineMat = new THREE.MeshStandardMaterial({ color: 0x1e3b24, roughness: 0.92 });
+  function isClearZone(x, z, pad = 0) {
+    return Math.hypot(x, z + 1.5) < 13.5 + pad || Math.hypot(x, z - 53) < 21.5 + pad
+      || (z > 0 && z < 47 && Math.abs(x - getPathCenterX(z)) < 3.6 + pad) || Math.abs(z - getRiverCenterZ(x)) < 4.2 + pad;
+  }
+  for (let i = 0; i < 145; i++) {
+    const x = (rand() - 0.5) * 138, z = -48 + rand() * 132;
+    if (isClearZone(x, z, 0.6)) continue;
+    const s = 0.82 + rand() * 0.68, y = getTerrainHeight(x, z), g = new THREE.Group(); g.position.set(x, y, z);
+    const trunkH = (4.4 + rand() * 2.2) * s;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2*s, 0.44*s, trunkH, 8), barkMat); trunk.position.y = trunkH*0.5; trunk.castShadow = true; g.add(trunk);
+    if (rand() < 0.55) {
+      const m = oakMats[i % 2];
+      for (let b = 0; b < 3; b++) {
+        const ang = (b/3)*Math.PI*2 + rand()*0.6;
+        const cl = new THREE.Mesh(new THREE.IcosahedronGeometry(1.75*s, 1), m);
+        cl.position.set(Math.cos(ang)*1.3*s, trunkH*0.95, Math.sin(ang)*1.3*s); cl.castShadow = true; g.add(cl);
+      }
+      const top = new THREE.Mesh(new THREE.IcosahedronGeometry(2.05*s, 1), m); top.position.y = trunkH + 1.0*s; top.castShadow = true; g.add(top);
+    } else {
+      for (let t = 0; t < 4; t++) {
+        const cone = new THREE.Mesh(new THREE.ConeGeometry((2.3-t*0.44)*s, (2.4-t*0.22)*s, 8), pineMat);
+        cone.position.y = trunkH*0.42 + t*1.35*s; cone.castShadow = true; g.add(cone);
+      }
+    }
+    scene.add(g); addBoxCollider(x, z, 0.9*s, 0.9*s);
+  }
+
+  // Instanced Grass
+  const windUniforms = { uTime: { value: 0 } }, dummy = new THREE.Object3D();
+  (function buildGrass() {
+    const bladeGeo = new THREE.ConeGeometry(0.08, 0.52, 3); bladeGeo.translate(0, 0.26, 0);
+    const grassMat = new THREE.MeshStandardMaterial({ color: 0x486e2d, roughness: 0.9, side: THREE.DoubleSide });
+    grassMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = windUniforms.uTime;
+      shader.vertexShader = 'uniform float uTime;\n' + shader.vertexShader;
+      shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>',
+        `#include <begin_vertex>
+         transformed.x += sin(uTime*2.1 + instanceMatrix[3][0]*0.45 + instanceMatrix[3][2]*0.35) * 0.14 * smoothstep(0.0, 0.5, position.y);`);
+    };
+    const count = 2600, inst = new THREE.InstancedMesh(bladeGeo, grassMat, count), col = new THREE.Color();
+    let placed = 0;
+    for (let i = 0; i < count * 2 && placed < count; i++) {
+      const x = (rand() - 0.5) * 115, z = -34 + rand() * 105;
+      if (Math.hypot(x, z+5.2) < 6.0 || Math.hypot(x, z-52) < 16.5 || Math.abs(z-getRiverCenterZ(x)) < 3.4) continue;
+      if (z > 1 && z < 46 && Math.abs(x - getPathCenterX(z)) < 2.2) continue;
+      dummy.position.set(x, getTerrainHeight(x, z) - 0.03, z);
+      dummy.rotation.set(0, rand()*Math.PI*2, 0);
+      const sc = 0.7 + rand() * 1.1; dummy.scale.set(sc, sc*(0.8+rand()*0.6), sc); dummy.updateMatrix();
+      inst.setMatrixAt(placed, dummy.matrix);
+      col.setHSL(0.24 + rand()*0.06, 0.42 + rand()*0.14, 0.22 + rand()*0.14);
+      inst.setColorAt(placed, col); placed++;
+    }
+    inst.count = placed; inst.instanceMatrix.needsUpdate = true; if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+    scene.add(inst);
+  })();
+
+  // Wild Forage Nodes
+  const wildPool = ['herb_lavender', 'herb_chamomile', 'herb_sage', 'mush_moon', 'mush_reishi'], wildNodes = [];
+  for (let i = 0; i < 20; i++) {
+    const x = (i % 2 === 0 ? -1 : 1) * (8.5 + rand() * 24), z = -14 + rand() * 52;
+    if (isClearZone(x, z, -0.5)) continue;
+    const y = getTerrainHeight(x, z), itemKey = wildPool[i % wildPool.length], item = ITEMS[itemKey];
+    const g = new THREE.Group(); g.position.set(x, y + 0.14, z);
+    const glow = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24), new THREE.MeshStandardMaterial({ color: item.color, emissive: item.color, emissiveIntensity: 0.48 }));
+    g.add(glow); scene.add(g);
+    const node = { group: g, itemKey, active: true, respawnTimer: 0, x, z }; wildNodes.push(node);
+    interactables.push({
+      mesh: glow, worldPos: new THREE.Vector3(x, y + 0.4, z), range: 3.2,
+      getLabel: () => node.active ? `[E] 야생 ${item.name} 채집` : '',
+      action: () => {
+        if (!node.active) return;
+        node.active = false; node.respawnTimer = 40; node.group.visible = false;
+        vmSwing = 1.0; addItem(itemKey, 1); playSound('harvest'); toast(`🌿 야생 ${item.name} 채집 완료!`);
+      }
+    });
+  }
+
+  /* =========================================================
+     8. GAMEPLAY STATE, INTERACTIONS & UI
+     ========================================================= */
+  const state = {
+    gold: 45, rep: 0, selectedSlot: 0, cauldron: [], quests: [],
+    inventory: [
+      { id: 'seed_chamomile', count: 4 }, { id: 'seed_lavender', count: 3 },
+      { id: 'spore_moon', count: 2 }, { id: 'herb_chamomile', count: 2 }, { id: 'herb_lavender', count: 2 }
+    ]
+  };
+  function rollQuest(npcName) { const r = RECIPES[Math.floor(Math.random() * RECIPES.length)]; return { npcName, recipe: r, reward: Math.round(ITEMS[r.out].price * 2.2) }; }
+  state.quests = [rollQuest('주민 토마스'), rollQuest('주민 엘레나')];
+
+  function getSelectedItem() { return state.inventory[state.selectedSlot] || null; }
+  function addItem(id, cnt = 1) { const ex = state.inventory.find(x => x.id === id); if (ex) ex.count += cnt; else state.inventory.push({ id, count: cnt }); renderHotbar(); }
+  function removeItem(id, cnt = 1) {
+    const idx = state.inventory.findIndex(x => x.id === id); if (idx < 0 || state.inventory[idx].count < cnt) return false;
+    state.inventory[idx].count -= cnt; if (state.inventory[idx].count <= 0) state.inventory.splice(idx, 1);
+    if (state.selectedSlot >= state.inventory.length) state.selectedSlot = Math.max(0, state.inventory.length - 1);
+    renderHotbar(); return true;
+  }
+  function toast(msg) {
+    const el = document.createElement('div'); el.className = 'toast'; el.textContent = msg;
+    document.getElementById('toast-area').appendChild(el);
+    setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.3s'; setTimeout(() => el.remove(), 320); }, 2800);
+  }
+
+  function interactPlot(plot) {
+    vmSwing = 1.0;
+    if (!plot.seedKey) {
+      const sel = getSelectedItem();
+      if (!sel || ITEMS[sel.id].type !== 'seed' || ITEMS[sel.id].plantType !== plot.plotType) { toast('알맞은 씨앗 또는 버섯 포자를 선택해 주세요.'); return; }
+      plot.seedKey = sel.id; plot.growTime = ITEMS[sel.id].growTime; plot.progress = 0; plot.watered = false; plot.ready = false;
+      removeItem(sel.id, 1); rebuildPlotPlantVisual(plot); playSound('plant'); toast(`🌱 ${ITEMS[plot.seedKey].name} 파종 완료!`);
+    } else if (plot.ready) {
+      const yieldId = ITEMS[plot.seedKey].yields; addItem(yieldId, 2); addItem(plot.seedKey, 1);
+      plot.seedKey = null; plot.progress = 0; plot.watered = false; plot.ready = false;
+      if (plot.plotType === 'herb') plot.baseMesh.material.color.setHex(0xffffff);
+      rebuildPlotPlantVisual(plot); playSound('harvest'); toast(`✨ ${ITEMS[yieldId].name} ×2 및 종자 수확!`);
+    } else if (!plot.watered) {
+      plot.watered = true; if (plot.plotType === 'herb') plot.baseMesh.material.color.setHex(0x887d72);
+      playSound('water'); toast('💧 물을 주었습니다! 성장 속도 2배!');
+    }
+  }
+
+  interactables.push({
+    mesh: mortarBowl, worldPos: new THREE.Vector3(-2.55, 1.45, -8.05), range: 3.1,
+    getLabel: () => { const s = getSelectedItem(); return (s && ITEMS[s.id].type === 'raw') ? `[E] 돌절구로 ${ITEMS[s.id].name} 빻기` : '돌절구 (약초·버섯 선택 후 E)'; },
+    action: () => {
+      const s = getSelectedItem(); if (!s || ITEMS[s.id].type !== 'raw') { toast('빻을 약초/버섯을 선택하세요.'); return; }
+      const out = ITEMS[s.id].grindTo; removeItem(s.id, 1); addItem(out, 1); vmSwing = 1.0; playSound('grind'); toast(`🥣 ${ITEMS[out].name} 완성!`);
+    }
+  });
+  interactables.push({
+    mesh: cauldronBody, worldPos: new THREE.Vector3(0.55, 1.1, -7.65), range: 3.4,
+    getLabel: () => {
+      if (state.cauldron.length >= 2) return '[E] 가마솥에서 물약 병입하기 ⚗️';
+      const s = getSelectedItem(); return (s && (ITEMS[s.id].type === 'raw' || ITEMS[s.id].type === 'powder')) ? `[E] 가마솥에 ${ITEMS[s.id].name} 투입 (${state.cauldron.length}/2)` : `연금술 가마솥 (${state.cauldron.length}/2)`;
+    },
+    action: () => {
+      vmSwing = 1.0;
+      if (state.cauldron.length >= 2) {
+        const [k1, k2] = state.cauldron;
+        const r1 = ITEMS[k1].type === 'powder' ? ITEMS[k1].baseRaw : k1, r2 = ITEMS[k2].type === 'powder' ? ITEMS[k2].baseRaw : k2;
+        const isHQ = ITEMS[k1].type === 'powder' && ITEMS[k2].type === 'powder';
+        const match = RECIPES.find(r => (r.a === r1 && r.b === r2) || (r.a === r2 && r.b === r1));
+        const outKey = match ? (isHQ ? match.hq : match.out) : 'pot_mystery';
+        state.cauldron = []; addItem(outKey, 1);
+        cauldronLiquidMat.color.setHex(0x3b8c6e); cauldronLiquidMat.emissive.setHex(0x1e5c48); cauldronLight.color.setHex(0x45d69c);
+        updateCauldronHUD(); playSound('brew'); toast(`⚗️ ${ITEMS[outKey].name} 조제 완료!`); return;
+      }
+      const s = getSelectedItem(); if (!s || (ITEMS[s.id].type !== 'raw' && ITEMS[s.id].type !== 'powder')) { toast('약초나 분말을 선택하세요.'); return; }
+      state.cauldron.push(s.id); cauldronLiquidMat.color.setHex(ITEMS[s.id].color); cauldronLiquidMat.emissive.setHex(ITEMS[s.id].color); cauldronLight.color.setHex(ITEMS[s.id].color);
+      removeItem(s.id, 1); updateCauldronHUD(); playSound('water'); toast(`🫧 가마솥에 ${ITEMS[s.id].name} 투입 (${state.cauldron.length}/2)`);
+    }
+  });
+  interactables.push({ mesh: merchantNPC.group, worldPos: merchantNPC.pos, range: 4.0, getLabel: () => '[E] 장터 상인 마르타 — 씨앗 구매 & 물약 판매', action: () => openShopModal() });
+  [villagerA, villagerB].forEach(npc => interactables.push({ mesh: npc.group, worldPos: npc.pos, range: 3.8, getLabel: () => `[E] ${npc.name}에게 처방하기`, action: () => openVillagerModal(npc.name) }));
+
+  function renderHotbar() {
+    const hb = document.getElementById('hotbar'); hb.innerHTML = '';
+    for (let i = 0; i < 9; i++) {
+      const slot = document.createElement('div'); slot.className = 'slot' + (i === state.selectedSlot ? ' selected' : '');
+      const e = state.inventory[i];
+      slot.innerHTML = e ? `<span class="slot-num">${i+1}</span><div class="slot-icon">${ITEMS[e.id].icon}</div><div class="slot-name">${ITEMS[e.id].name}</div><span class="slot-cnt">${e.count}</span>` : `<span class="slot-num">${i+1}</span>`;
+      hb.appendChild(slot);
+    }
+    document.getElementById('ui-gold').textContent = state.gold;
+    document.getElementById('ui-rep').textContent = state.rep;
+    document.getElementById('ui-quests').innerHTML = state.quests.map(q => `<div class="quest-item">• <strong>${q.npcName}</strong>: "${q.recipe.symptom}"<br/><span style="color:#f0c975;">→ 보상 ${q.reward}G+ (남쪽 시계탑 마을)</span></div>`).join('');
+    updateHeldViewmodel();
+  }
+  function updateCauldronHUD() {
+    const el = document.getElementById('cauldron-hud');
+    if (!state.cauldron.length) { el.classList.remove('show'); return; }
+    el.classList.add('show'); el.textContent = `🔥 가마솥 (${state.cauldron.length}/2): ${state.cauldron.map(k => ITEMS[k].name).join(' + ')}` + (state.cauldron.length === 2 ? ' — [E] 눌러 병입!' : '');
+  }
+  function openShopModal() {
+    document.exitPointerLock?.();
+    document.getElementById('shop-title').textContent = '🏘️ 장터 상인 마르타';
+    document.getElementById('shop-desc').textContent = `보유 골드: ${state.gold} G`;
+    const cont = document.getElementById('shop-content'); cont.innerHTML = '';
+    Object.entries(ITEMS).filter(([,v]) => v.type === 'seed').forEach(([k, v]) => {
+      const card = document.createElement('div'); card.className = 'item-card';
+      card.innerHTML = `<div class="item-info"><h4>${v.icon} ${v.name}</h4><p>${v.price}G</p></div>`;
+      const btn = document.createElement('button'); btn.className = 'btn-primary'; btn.textContent = `구매 (${v.price}G)`;
+      btn.onclick = () => { if (state.gold < v.price) { toast('골드 부족!'); return; } state.gold -= v.price; addItem(k, 1); playSound('coin'); openShopModal(); };
+      card.appendChild(btn); cont.appendChild(card);
+    });
+    state.inventory.filter(x => ITEMS[x.id].type === 'potion' || ITEMS[x.id].type === 'raw').forEach(e => {
+      const v = ITEMS[e.id], card = document.createElement('div'); card.className = 'item-card';
+      card.innerHTML = `<div class="item-info"><h4>${v.icon} ${v.name} (${e.count})</h4><p>판매가 ${v.price}G</p></div>`;
+      const btn = document.createElement('button'); btn.className = 'btn-success'; btn.textContent = `+${v.price}G`;
+      btn.onclick = () => { if (removeItem(e.id, 1)) { state.gold += v.price; playSound('coin'); openShopModal(); } };
+      card.appendChild(btn); cont.appendChild(card);
+    });
+    document.getElementById('shop-overlay').classList.remove('hidden');
+  }
+  function openVillagerModal(npcName) {
+    document.exitPointerLock?.();
+    const q = state.quests.find(x => x.npcName === npcName);
+    document.getElementById('shop-title').textContent = `🧑‍🌾 ${npcName}의 처방 의뢰`;
+    document.getElementById('shop-desc').innerHTML = `"${q.recipe.symptom}" — 보상 ${q.reward}G (고순도 ${Math.round(q.reward*1.5)}G)`;
+    const cont = document.getElementById('shop-content'); cont.innerHTML = '';
+    const potions = state.inventory.filter(x => ITEMS[x.id].type === 'potion');
+    if (!potions.length) cont.innerHTML = '<div class="item-card"><div class="item-info"><h4>보유한 물약이 없습니다</h4></div></div>';
+    else potions.forEach(e => {
+      const it = ITEMS[e.id], card = document.createElement('div'); card.className = 'item-card';
+      card.innerHTML = `<div class="item-info"><h4>${it.icon} ${it.name} (${e.count})</h4><p>${it.desc || ''}</p></div>`;
+      const btn = document.createElement('button'); btn.className = 'btn-primary'; btn.textContent = '처방';
+      btn.onclick = () => {
+        const ok = e.id === q.recipe.out, hq = e.id === q.recipe.hq; removeItem(e.id, 1);
+        if (ok || hq) { const pay = hq ? Math.round(q.reward*1.5) : q.reward; state.gold += pay; state.rep += hq ? 25 : 15; playSound('coin'); toast(`🎉 완벽한 처방! +${pay}G`); state.quests[state.quests.indexOf(q)] = rollQuest(npcName); renderHotbar(); document.getElementById('shop-overlay').classList.add('hidden'); requestPointerLockSafe(); }
+        else { state.gold += 10; toast('😅 증상과 다릅니다 (+10G)'); renderHotbar(); openVillagerModal(npcName); }
+      };
+      card.appendChild(btn); cont.appendChild(card);
+    });
+    document.getElementById('shop-overlay').classList.remove('hidden');
+  }
+  function renderGrimoire() {
+    document.getElementById('grimoire-content').innerHTML = RECIPES.map(r => `<div class="item-card"><div class="item-info"><h4>${ITEMS[r.out].icon} ${ITEMS[r.out].name} <span class="pill">${ITEMS[r.out].price}G / 고순도 ${ITEMS[r.hq].price}G</span></h4><p><strong>배합:</strong> ${ITEMS[r.a].name} + ${ITEMS[r.b].name}</p><p><strong>증상:</strong> ${r.symptom}</p></div></div>`).join('');
+  }
+
+  // Minimap
+  const mmCtx = document.getElementById('minimap').getContext('2d');
+  function drawMinimap() {
+    const W = 148, H = 148, toMX = x => W*0.5 + x*1.35, toMY = z => 26 + z*1.65;
+    mmCtx.fillStyle = '#1d2d18'; mmCtx.fillRect(0, 0, W, H);
+    mmCtx.strokeStyle = '#3b8ea5'; mmCtx.lineWidth = 7; mmCtx.beginPath();
+    for (let x = -55; x <= 55; x += 4) { const mx = toMX(x), my = toMY(getRiverCenterZ(x)); if (x === -55) mmCtx.moveTo(mx, my); else mmCtx.lineTo(mx, my); } mmCtx.stroke();
+    mmCtx.strokeStyle = '#a89a82'; mmCtx.lineWidth = 4; mmCtx.beginPath();
+    for (let z = 1; z <= 48; z += 2) { const mx = toMX(getPathCenterX(z)), my = toMY(z); if (z === 1) mmCtx.moveTo(mx, my); else mmCtx.lineTo(mx, my); } mmCtx.stroke();
+    mmCtx.fillStyle = '#8e8474'; mmCtx.beginPath(); mmCtx.arc(toMX(0), toMY(52), 18, 0, Math.PI*2); mmCtx.fill();
+    mmCtx.fillStyle = '#d4b483'; mmCtx.fillRect(toMX(BRIDGE_X_CENTER)-4, toMY(BRIDGE_Z_CENTER)-7, 8, 14);
+    mmCtx.fillStyle = '#c97d42'; mmCtx.fillRect(toMX(0)-6, toMY(-5.2)-6, 12, 12);
+    mmCtx.fillStyle = '#ffd27d'; mmCtx.fillRect(toMX(0)-4, toMY(67)-4, 8, 8);
+    mmCtx.fillStyle = '#7bf59b'; for (const n of wildNodes) if (n.active) mmCtx.fillRect(toMX(n.x)-1.5, toMY(n.z)-1.5, 3, 3);
+    mmCtx.save(); mmCtx.translate(toMX(camera.position.x), toMY(camera.position.z)); mmCtx.rotate(-yaw);
+    mmCtx.fillStyle = '#ffdf5e'; mmCtx.beginPath(); mmCtx.moveTo(0,-6); mmCtx.lineTo(4.5,5); mmCtx.lineTo(0,2.5); mmCtx.lineTo(-4.5,5); mmCtx.closePath(); mmCtx.fill(); mmCtx.restore();
+  }
+
+  /* =========================================================
+     9. CONTROLS & ANIMATION LOOP
+     ========================================================= */
+  let yaw = 0, pitch = -0.04, velY = 0, onGround = true, stepAcc = 0, isLocked = false;
+  const keys = {};
+  function requestPointerLockSafe() { try { renderer.domElement.requestPointerLock(); } catch (e) {} }
+  document.addEventListener('pointerlockchange', () => { isLocked = document.pointerLockElement === renderer.domElement; });
+  renderer.domElement.addEventListener('click', () => {
+    const open = ['start-overlay','grimoire-overlay','shop-overlay'].some(id => !document.getElementById(id).classList.contains('hidden'));
+    if (!open && !isLocked) requestPointerLockSafe();
+  });
+  document.addEventListener('mousemove', e => { if (!isLocked) return; yaw -= e.movementX * 0.0021; pitch = Math.max(-1.35, Math.min(1.35, pitch - e.movementY * 0.0021)); });
+  document.addEventListener('keydown', e => {
+    keys[e.code] = true;
+    if (e.code.startsWith('Digit')) { const n = parseInt(e.code.replace('Digit',''),10)-1; if (n>=0 && n<9) { state.selectedSlot = n; renderHotbar(); } }
+        if (e.code === 'KeyG') toggleModal('grimoire-overlay');
+    if (e.code === 'KeyN' && isLocked) { applyTimePreset(timeIdx + 1); toast(`🌤️ ${TIME_PRESETS[timeIdx].name}`); }
+    if (e.code === 'KeyE' && isLocked && currentTarget) currentTarget.action();
+    if (e.code === 'Escape') ['shop-overlay','grimoire-overlay'].forEach(m => document.getElementById(m).classList.add('hidden'));
+  });
+  document.addEventListener('keyup', e => { keys[e.code] = false; });
+
+  function toggleModal(id) {
+    const el = document.getElementById(id), willOpen = el.classList.contains('hidden');
+    ['grimoire-overlay','shop-overlay'].forEach(m => document.getElementById(m).classList.add('hidden'));
+    if (willOpen) { document.exitPointerLock?.(); el.classList.remove('hidden'); if (id==='grimoire-overlay') renderGrimoire(); }
+    else requestPointerLockSafe();
+  }
+  document.getElementById('btn-start-game').onclick = () => { document.getElementById('start-overlay').classList.add('hidden'); ensureAudio(); requestPointerLockSafe(); };
+      document.getElementById('btn-close-grimoire').onclick = () => { document.getElementById('grimoire-overlay').classList.add('hidden'); requestPointerLockSafe(); };
+  document.getElementById('btn-close-shop').onclick = () => { document.getElementById('shop-overlay').classList.add('hidden'); requestPointerLockSafe(); };
+
+  function collides(nx, nz) {
+    if (Math.abs(nx) > 74 || nz < -48 || nz > 76) return true;
+    if (getBridgeHeight(nx, nz) < -50 && getTerrainHeight(nx, nz) < -0.58) return true;
+    const r = 0.36;
+    for (let i = 0; i < colliders.length; i++) { const c = colliders[i]; if (nx+r > c.minX && nx-r < c.maxX && nz+r > c.minZ && nz-r < c.maxZ) return true; }
+    return false;
+  }
+
+  let currentTarget = null;
+  const lookDir = new THREE.Vector3(), toObj = new THREE.Vector3();
+  function updateInteractionTarget() {
+    camera.getWorldDirection(lookDir);
+    let best = null, bestScore = -1;
+    for (const item of interactables) {
+      const label = item.getLabel(); if (!label) continue;
+      toObj.subVectors(item.worldPos, camera.position);
+      const dist = toObj.length(); if (dist > item.range) continue;
+      const dot = lookDir.dot(toObj.normalize());
+      if (dot > 0.84 && (dot - dist * 0.04) > bestScore) { bestScore = dot - dist * 0.04; best = { ...item, label }; }
+    }
+    currentTarget = best;
+    const ch = document.getElementById('crosshair'), pr = document.getElementById('interact-prompt');
+    if (best) { ch.classList.add('active'); pr.textContent = best.label; pr.classList.add('show'); }
+    else { ch.classList.remove('active'); pr.classList.remove('show'); }
+  }
+
+  let prevTime = performance.now();
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - prevTime) / 1000); prevTime = now;
+    const tSec = now * 0.001;
+    skyUniforms.uTime.value = tSec; waterUniforms.uTime.value = tSec; windUniforms.uTime.value = tSec;
+
+    camera.rotation.order = 'YXZ'; camera.rotation.y = yaw; camera.rotation.x = pitch;
+    let moving = false;
+    if (isLocked) {
+      const speed = (keys['ShiftLeft'] || keys['ShiftRight']) ? 7.8 : 4.7;
+      const fwd = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)), right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)), move = new THREE.Vector3();
+      if (keys['KeyW']) move.add(fwd); if (keys['KeyS']) move.sub(fwd); if (keys['KeyD']) move.add(right); if (keys['KeyA']) move.sub(right);
+      if (move.lengthSq() > 0) {
+        moving = true; move.normalize().multiplyScalar(speed * dt);
+        const nx = camera.position.x + move.x, nz = camera.position.z + move.z;
+        if (!collides(nx, camera.position.z)) camera.position.x = nx;
+        if (!collides(camera.position.x, nz)) camera.position.z = nz;
+        stepAcc += move.length(); if (stepAcc > 2.0 && onGround) { stepAcc = 0; playSound('step'); }
+      }
+      if (keys['Space'] && onGround) { velY = 5.5; onGround = false; }
+      velY -= 15.8 * dt; camera.position.y += velY * dt;
+      const targetEyeY = getWalkHeight(camera.position.x, camera.position.z) + 1.68 + (moving && onGround ? Math.sin(now * 0.011) * 0.032 : 0);
+      if (camera.position.y <= targetEyeY) { camera.position.y = targetEyeY; velY = 0; onGround = true; }
+    }
+
+    // 1st-Person Viewmodel Bobbing & Interaction Swing
+    vmSwing = Math.max(0, vmSwing - dt * 3.8);
+    const bobX = moving ? Math.cos(now * 0.008) * 0.014 : Math.sin(tSec * 1.4) * 0.004;
+    const bobY = moving ? Math.abs(Math.sin(now * 0.008)) * 0.016 : Math.cos(tSec * 1.4) * 0.004;
+    rightHand.position.set(0.36 + bobX, -0.34 - bobY + Math.sin(vmSwing * Math.PI) * 0.06, -0.58 - Math.sin(vmSwing * Math.PI) * 0.12);
+    rightHand.rotation.x = -Math.sin(vmSwing * Math.PI) * 0.45;
+    leftHand.position.set(-0.38 - bobX, -0.40 - bobY, -0.55);
+
+    const pz = camera.position.z, px = camera.position.x;
+    document.getElementById('ui-loc').textContent = (Math.abs(px) < 4.1 && pz > -9.2 && pz < -1.0) ? '오두막 연금술 공방'
+      : (pz < 13) ? '숲속 오두막 & 텃밭'
+      : (Math.abs(pz - BRIDGE_Z_CENTER) < 6 && Math.abs(px - BRIDGE_X_CENTER) < 4) ? '시냇물 아치형 돌다리'
+      : (pz < 36) ? '원시림 숲길' : '오크헤이븐 시계탑 마을';
+
+    for (const plot of plots) {
+      if (plot.seedKey && !plot.ready) {
+        const prev = Math.floor((plot.progress / plot.growTime) * 4);
+        plot.progress += dt * (plot.watered ? 2.0 : 1.0);
+        if (plot.progress >= plot.growTime) { plot.progress = plot.growTime; plot.ready = true; rebuildPlotPlantVisual(plot); }
+        else if (Math.floor((plot.progress / plot.growTime) * 4) !== prev) rebuildPlotPlantVisual(plot);
+      }
+    }
+    for (const node of wildNodes) {
+      if (!node.active) { node.respawnTimer -= dt; if (node.respawnTimer <= 0) { node.active = true; node.group.visible = true; } }
+      else node.group.rotation.y += dt * 0.65;
+    }
+    for (const fl of flickeringLights) fl.light.intensity = fl.base + Math.sin(tSec*7.5 + fl.phase)*0.18;
+
+    drawMinimap(); updateInteractionTarget(); renderer.render(scene, camera);
+  }
+
+  window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+
+  async function boot() {
+    renderHotbar(); renderGrimoire();
+    requestAnimationFrame(animate);
+    const statusEl = document.getElementById('loading-status');
+    let loaded = 0;
+    await Promise.all(TEXTURE_SLOTS.map(async (slot) => {
+      const ok = await applyImageToPBRSlot(slot.key, `./assets/textures/${slot.key}.jpg`);
+      if (ok) loaded++;
+    }));
+    if (statusEl) {
+      statusEl.textContent = loaded > 0
+        ? `✅ 실사 PBR 텍스처 ${loaded}/${TEXTURE_SLOTS.length}종 적용 완료`
+        : '✅ 기본 PBR 텍스처로 준비 완료';
+    }
+  }
+  boot();
+})();
+</script>
+</body>
+</html>
