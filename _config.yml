@@ -1,0 +1,7 @@
+# GitHub Pages / Jekyll Configuration
+title: "숲속의 연금술사 (The Forest Alchemist)"
+description: "3D 1인칭 중세 약초 재배 및 연금술 시뮬레이션 (Photorealistic PBR Edition)"
+baseurl: ""
+url: ""
+exclude:
+  - README.md
